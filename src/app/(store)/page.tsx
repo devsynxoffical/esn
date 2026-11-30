@@ -320,13 +320,12 @@ export default async function Home() {
         <section id="rewards" className={`border-t border-line bg-side/60 ${SCREEN}`}>
           <div className="mx-auto w-full max-w-7xl px-5">
             <Head eyebrow="Rank rewards" title="Bigger team, bigger rewards" sub="Each rank counts fresh pairs. Take the gift or the cash, your choice." />
-            <div className="mt-6 grid grid-cols-2 gap-2.5 sm:mt-10 sm:gap-4 lg:grid-cols-4">
+            {/* flex + fixed widths so a short last row is centred */}
+            <div className="mt-6 flex flex-wrap justify-center gap-2.5 sm:mt-10 sm:gap-4">
               {ranks.map((r, i) => (
                 <div
                   key={r.id}
-                  className={`rounded-2xl border border-line bg-panel p-3.5 transition hover:border-acc/50 sm:p-5 ${
-                    i === ranks.length - 1 && ranks.length % 2 === 1 ? "col-span-2 lg:col-span-1" : ""
-                  }`}
+                  className="w-[calc(50%-5px)] rounded-2xl border border-line bg-panel p-3.5 transition hover:border-acc/50 sm:w-[calc(50%-8px)] sm:p-5 lg:w-[calc(25%-12px)]"
                 >
                   <div className="flex items-center justify-between">
                     <span className="grid h-8 w-8 place-items-center rounded-lg bg-acc/10 text-acc sm:h-9 sm:w-9">
@@ -336,7 +335,7 @@ export default async function Home() {
                   </div>
                   <div className="mt-2.5 text-[14.5px] font-bold leading-tight sm:mt-4 sm:text-[17px]">{r.name}</div>
                   <div className="num text-[12px] font-medium text-acc sm:text-[13px]">{r.pairs_required.toLocaleString()} pairs</div>
-                  <div className="mt-1.5 truncate text-[12px] text-mute sm:mt-3 sm:text-[13px]">
+                  <div className="mt-1.5 text-[12px] leading-snug text-mute sm:mt-3 sm:truncate sm:text-[13px]">
                     {r.reward_item}
                     {r.reward_cash > 0 ? ` · ${m(r.reward_cash)}` : ""}
                   </div>
