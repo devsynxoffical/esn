@@ -166,7 +166,7 @@ export default function RegisterWizard({
           </label>
           <div>
             <span className="lbl">Join on side</span>
-            <div className="grid h-11 grid-cols-2 gap-1 rounded-[10px] border border-line bg-[#0f141a] p-1">
+            <div className="grid h-11 grid-cols-2 gap-1 rounded-[10px] border border-line bg-input p-1">
               {[
                 ["L", "Left"],
                 ["R", "Right"],
@@ -203,7 +203,7 @@ export default function RegisterWizard({
           <Field label="Password" name="password" type="password" required minLength={8} autoComplete="new-password" placeholder="At least 8 characters" />
           <Field label="Confirm password" name="confirm" type="password" required minLength={8} autoComplete="new-password" placeholder="Repeat password" />
           <label className="flex cursor-pointer items-start gap-3 text-[13.5px] text-mute">
-            <input type="checkbox" required className="mt-0.5 h-4 w-4 shrink-0 accent-[#f97316]" />
+            <input type="checkbox" required className="mt-0.5 h-4 w-4 shrink-0 accent-acc" />
             <span>
               I agree to the{" "}
               <Link href="/terms" className="font-medium text-acc hover:underline">

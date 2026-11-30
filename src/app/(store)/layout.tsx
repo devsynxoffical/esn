@@ -6,6 +6,7 @@ import { getSettings } from "@/lib/settings";
 import { Logo, LogoMark } from "@/components/ui";
 import { setupProblem } from "@/lib/bootstrap";
 import SetupNotice from "@/components/SetupNotice";
+import ThemeToggle from "@/components/ThemeToggle";
 
 const NAV = [
   ["/#products", "Products"],
@@ -25,7 +26,7 @@ export default async function StoreLayout({ children }: { children: React.ReactN
 
   return (
     <div className="flex min-h-screen flex-col overflow-x-clip">
-      <header className="sticky top-0 z-40 border-b border-white/[0.06] bg-bg/75 backdrop-blur-xl">
+      <header className="sticky top-0 z-40 border-b border-line/70 bg-bg/75 backdrop-blur-xl">
         <div className="mx-auto flex h-[68px] max-w-7xl items-center justify-between gap-3 px-4 sm:px-5">
           <Link href="/" aria-label="Home" className="flex min-w-0 shrink items-center gap-2.5">
             <LogoMark size={34} />
@@ -39,6 +40,7 @@ export default async function StoreLayout({ children }: { children: React.ReactN
             ))}
           </nav>
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <ThemeToggle className="h-9 w-9 sm:h-10 sm:w-10" />
             {dash ? (
               <Link href={dash} className="btn btn-acc h-9 px-3.5 text-[13px] sm:h-10 sm:px-4 sm:text-[14px]">
                 {u!.role === "admin" ? "Admin panel" : "My dashboard"}
@@ -59,12 +61,12 @@ export default async function StoreLayout({ children }: { children: React.ReactN
               </summary>
               <div className="absolute right-0 top-12 w-56 rounded-xl border border-line bg-panel p-2 shadow-2xl shadow-black/50">
                 {NAV.map(([href, label]) => (
-                  <Link key={href} href={href} className="block rounded-lg px-3 py-2.5 text-[14px] text-fg/85 hover:bg-white/5">
+                  <Link key={href} href={href} className="block rounded-lg px-3 py-2.5 text-[14px] text-fg/85 hover:bg-fg/5">
                     {label}
                   </Link>
                 ))}
                 {!dash && (
-                  <Link href="/login" className="mt-1 block rounded-lg border-t border-line px-3 py-2.5 text-[14px] text-fg/85 hover:bg-white/5">
+                  <Link href="/login" className="mt-1 block rounded-lg border-t border-line px-3 py-2.5 text-[14px] text-fg/85 hover:bg-fg/5">
                     Log in
                   </Link>
                 )}

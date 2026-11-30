@@ -79,7 +79,7 @@ export default async function Withdrawals({
                   <tr key={w.id}>
                     {status === "pending" && (
                       <td>
-                        <input type="checkbox" name="ids" value={w.id} form="bulk" className="h-4 w-4 accent-[#f97316]" />
+                        <input type="checkbox" name="ids" value={w.id} form="bulk" className="h-4 w-4 accent-acc" />
                       </td>
                     )}
                     <td>{w.id}</td>

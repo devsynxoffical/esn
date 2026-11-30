@@ -44,7 +44,7 @@ export function Stat({
   return (
     <div
       className={`min-w-0 rounded-xl border px-5 py-4 ${
-        hero ? "grad border-transparent text-white shadow-[0_8px_30px_-12px_rgba(249,115,22,0.6)]" : "border-line bg-panel"
+        hero ? "grad border-transparent text-white shadow-[0_8px_30px_-12px_rgb(var(--acc-rgb)/0.6)]" : "border-line bg-panel"
       }`}
     >
       <div className={`line-clamp-2 text-[11px] font-semibold uppercase leading-snug tracking-[0.06em] sm:truncate ${hero ? "text-white/90" : "text-mute"}`}>
@@ -61,7 +61,7 @@ const BADGE: Record<string, string> = {
   warn: "bg-warn/15 text-warn",
   bad: "bg-bad/15 text-bad",
   acc: "bg-acc/15 text-acc",
-  mute: "bg-white/5 text-mute",
+  mute: "bg-fg/5 text-mute",
 };
 const STATUS_TONE: Record<string, keyof typeof BADGE> = {
   active: "ok",
@@ -290,7 +290,7 @@ export function Bars({
               className={`w-full rounded-t-[3px] ${i % 2 ? "bg-acc2" : "bg-acc"} transition-opacity group-hover:opacity-80`}
               style={{ height: `${Math.max(d.value > 0 ? 3 : 1.5, (d.value / max) * 100)}%` }}
             />
-            <span className="pointer-events-none absolute -top-6 left-1/2 hidden -translate-x-1/2 whitespace-nowrap rounded bg-black/80 px-1.5 py-0.5 text-[11px] group-hover:block">
+            <span className="pointer-events-none absolute -top-6 left-1/2 hidden -translate-x-1/2 whitespace-nowrap rounded bg-black/80 px-1.5 py-0.5 text-[11px] text-white group-hover:block">
               {format(d.value)}
             </span>
           </div>
@@ -307,7 +307,7 @@ export function Bars({
   );
 }
 
-const DONUT_COLORS = ["#f97316", "#fb923c", "#3fb950", "#d29922", "#58a6ff"];
+const DONUT_COLORS = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-4)", "var(--chart-5)"];
 
 /** Donut chart with legend. */
 export function Donut({ data, format }: { data: { label: string; value: number }[]; format: (n: number) => string }) {
@@ -318,7 +318,7 @@ export function Donut({ data, format }: { data: { label: string; value: number }
   return (
     <div className="flex flex-col items-center gap-5 sm:flex-row sm:gap-6">
       <svg width="112" height="112" viewBox="0 0 112 112" className="shrink-0 -rotate-90">
-        <circle cx="56" cy="56" r={r} fill="none" stroke="#262d37" strokeWidth="16" />
+        <circle cx="56" cy="56" r={r} fill="none" stroke="var(--chart-track)" strokeWidth="16" />
         {total > 0 &&
           data.map((d, i) => {
             const len = (d.value / total) * c;

@@ -37,7 +37,7 @@ export default function MiniTree({ nodes, rootId, href }: { nodes: Row[]; rootId
                   title={`${n.name} · ${n.code} · L ${n.left_count} / R ${n.right_count}`}
                   className={`grid place-items-center rounded-full text-[13px] font-semibold transition hover:scale-105 ${
                     d === 0
-                      ? "grad text-white shadow-[0_8px_24px_-8px_rgba(249,115,22,0.7)]"
+                      ? "grad text-white shadow-[0_8px_24px_-8px_rgb(var(--acc-rgb)/0.7)]"
                       : `border-2 bg-bg ${side === "L" ? "border-acc" : "border-acc2"} ${n.status !== "active" ? "opacity-40" : ""}`
                   }`}
                   style={{ width: size[d], height: size[d] }}

@@ -18,6 +18,7 @@ import {
 import { q } from "@/lib/db";
 import { getSettings } from "@/lib/settings";
 import { money } from "@/lib/fmt";
+import ThemedImg from "@/components/ThemedImg";
 
 /** Every section is at least one screen tall (minus the header) and centres its content. */
 const SCREEN = "flex min-h-[calc(100svh-68px)] scroll-mt-[68px] items-center py-8 sm:py-12";
@@ -43,20 +44,19 @@ function Head({ eyebrow, title, sub, center = true }: { eyebrow: string; title: 
 
 function BrowserFrame({ src, alt, url }: { src: string; alt: string; url: string }) {
   return (
-    <div className="overflow-hidden rounded-2xl border border-white/10 bg-panel shadow-[0_40px_120px_-40px_rgba(249,115,22,0.5)]">
-      <div className="flex items-center gap-3 border-b border-white/[0.06] bg-side/80 px-4 py-2.5">
+    <div className="overflow-hidden rounded-2xl border border-line bg-panel shadow-[0_40px_120px_-40px_rgb(var(--acc-rgb)/0.5)]">
+      <div className="flex items-center gap-3 border-b border-line bg-side/80 px-4 py-2.5">
         <div className="flex gap-1.5">
           <span className="h-2.5 w-2.5 rounded-full bg-[#ff5f57]" />
           <span className="h-2.5 w-2.5 rounded-full bg-[#febc2e]" />
           <span className="h-2.5 w-2.5 rounded-full bg-[#28c840]" />
         </div>
-        <div className="mx-auto flex h-6 w-full max-w-xs items-center justify-center rounded-md bg-white/[0.04] text-[11.5px] text-mute">
+        <div className="mx-auto flex h-6 w-full max-w-xs items-center justify-center rounded-md bg-fg/[0.04] text-[11.5px] text-mute">
           {url}
         </div>
         <div className="w-[42px]" />
       </div>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={src} alt={alt} className="block w-full" />
+      <ThemedImg src={src} alt={alt} className="block w-full" />
     </div>
   );
 }
@@ -88,7 +88,7 @@ export default async function Home() {
     <>
       {/* ───────── 1. HERO ───────── */}
       <section className={`relative overflow-hidden ${SCREEN}`}>
-        <div className="pointer-events-none absolute inset-0 [background:radial-gradient(55%_55%_at_75%_30%,rgba(249,115,22,0.16),transparent_70%)]" />
+        <div className="pointer-events-none absolute inset-0 [background:radial-gradient(55%_55%_at_75%_30%,rgb(var(--acc-rgb)/0.16),transparent_70%)]" />
         <div className="pointer-events-none absolute inset-0 opacity-30 [background-image:linear-gradient(rgba(255,255,255,0.04)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.04)_1px,transparent_1px)] [background-size:56px_56px] [mask-image:radial-gradient(70%_60%_at_50%_40%,black,transparent)]" />
         <div className="relative mx-auto grid w-full max-w-7xl items-center gap-10 px-5 lg:grid-cols-[1fr_1.15fr] lg:gap-14">
           <div className="text-center lg:text-left">
@@ -127,7 +127,7 @@ export default async function Home() {
               <BrowserFrame src="/showcase/dashboard.webp" alt="ESN member dashboard" url={`${s.site_domain}/dashboard`} />
             </div>
             {base && (
-              <div className="absolute -bottom-5 -left-5 flex items-center gap-3 rounded-xl border border-white/10 bg-panel/95 px-4 py-3 shadow-2xl shadow-black/50 backdrop-blur">
+              <div className="absolute -bottom-5 -left-5 flex items-center gap-3 rounded-xl border border-line bg-panel/95 px-4 py-3 shadow-2xl shadow-black/50 backdrop-blur">
                 <span className="grid h-9 w-9 place-items-center rounded-lg bg-ok/15 text-ok">
                   <TrendingUp size={18} />
                 </span>
@@ -214,7 +214,7 @@ export default async function Home() {
               ] as const
             ).map(([I, t, d], i) => (
               <div key={t} className="relative rounded-2xl border border-line bg-panel p-4 text-center sm:p-6">
-                <span className="grad relative mx-auto grid h-11 w-11 place-items-center rounded-xl text-white shadow-[0_10px_30px_-10px_rgba(249,115,22,0.8)] sm:h-[52px] sm:w-[52px] sm:rounded-2xl">
+                <span className="grad relative mx-auto grid h-11 w-11 place-items-center rounded-xl text-white shadow-[0_10px_30px_-10px_rgb(var(--acc-rgb)/0.8)] sm:h-[52px] sm:w-[52px] sm:rounded-2xl">
                   <I size={20} />
                 </span>
                 <div className="num mt-3 text-[11px] font-semibold uppercase tracking-[0.1em] text-mute sm:mt-5">Step {i + 1}</div>
@@ -261,8 +261,7 @@ export default async function Home() {
               <BrowserFrame src="/showcase/tree.webp" alt="Binary tree view" url={`${s.site_domain}/dashboard/tree`} />
             </div>
             <div className="absolute -bottom-8 right-0 w-[160px] overflow-hidden rounded-[26px] border-[6px] border-[#1f2530] bg-panel shadow-2xl shadow-black/70">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/showcase/mobile.webp" alt="Mobile dashboard" className="block w-full" />
+              <ThemedImg src="/showcase/mobile.webp" alt="Mobile dashboard" className="block w-full" />
             </div>
           </div>
         </div>
@@ -277,7 +276,7 @@ export default async function Home() {
               <div
                 key={p.id}
                 className={`relative mt-3 flex w-[82vw] max-w-[340px] shrink-0 snap-center flex-col rounded-3xl border bg-panel p-6 md:w-auto md:max-w-none ${
-                  i === 0 ? "border-acc/60 shadow-[0_30px_80px_-40px_rgba(249,115,22,0.7)]" : "border-line"
+                  i === 0 ? "border-acc/60 shadow-[0_30px_80px_-40px_rgb(var(--acc-rgb)/0.7)]" : "border-line"
                 }`}
               >
                 {i === 0 && <span className="grad absolute -top-3 left-6 rounded-full px-3 py-1 text-[11px] font-semibold text-white">Most popular</span>}

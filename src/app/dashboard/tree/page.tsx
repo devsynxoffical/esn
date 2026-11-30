@@ -29,7 +29,12 @@ export default async function Tree({ searchParams }: { searchParams: Promise<{ r
     <>
       <PageHead
         title="Binary Tree"
-        sub="Click any member to open their team. Orange border = Left leg, light orange = Right leg."
+        sub={
+          <>
+            Click any member to open their team. Border colour shows the leg:{" "}
+            <b className="font-semibold text-acc">Left</b> and <b className="font-semibold text-acc2">Right</b>.
+          </>
+        }
         actions={
           <form className="flex gap-2">
             <input className="inp w-40" name="q" placeholder="Search ID" defaultValue={sp.q} />

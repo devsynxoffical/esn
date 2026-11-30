@@ -34,7 +34,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
                     <input type="hidden" name={`present_${k}`} value="1" />
                     {def.type === "bool" ? (
                       <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-line p-3">
-                        <input type="checkbox" name={k} defaultChecked={!!v} className="mt-0.5 h-4 w-4 accent-[#f97316]" />
+                        <input type="checkbox" name={k} defaultChecked={!!v} className="mt-0.5 h-4 w-4 accent-acc" />
                         <span>
                           <span className="block text-sm font-semibold">{def.label}</span>
                           {def.help && <span className="block text-[11px] text-mute">{def.help}</span>}

@@ -42,6 +42,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { LogoMark } from "./ui";
+import ThemeToggle from "./ThemeToggle";
 
 const ICONS: Record<string, LucideIcon> = {
   dashboard: LayoutDashboard,
@@ -131,7 +132,7 @@ export default function Shell({
                   href={it.href}
                   onClick={() => setOpen(false)}
                   className={`mb-0.5 flex h-9 items-center gap-3 rounded-lg px-3 text-[13.5px] font-medium transition ${
-                    active ? "grad text-white shadow-[0_6px_20px_-10px_rgba(249,115,22,0.8)]" : "text-fg/80 hover:bg-white/[0.04] hover:text-fg"
+                    active ? "grad text-white shadow-[0_6px_20px_-10px_rgb(var(--acc-rgb)/0.8)]" : "text-fg/80 hover:bg-white/[0.04] hover:text-fg"
                   }`}
                 >
                   <Icon size={16} strokeWidth={2} className={active ? "text-white" : "text-mute"} />
@@ -157,11 +158,11 @@ export default function Shell({
 
   return (
     <div className="min-h-screen overflow-x-clip lg:pl-[240px]">
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[240px] border-r border-line bg-side lg:block">{nav}</aside>
+      <aside className="side-nav fixed inset-y-0 left-0 z-30 hidden w-[240px] border-r border-line bg-side lg:block">{nav}</aside>
       {open && (
         <div className="fixed inset-0 z-50 lg:hidden">
           <button aria-label="Close menu" className="absolute inset-0 bg-black/70" onClick={() => setOpen(false)} />
-          <aside className="absolute inset-y-0 left-0 w-[264px] border-r border-line bg-side">{nav}</aside>
+          <aside className="side-nav absolute inset-y-0 left-0 w-[264px] border-r border-line bg-side">{nav}</aside>
         </div>
       )}
 
@@ -180,6 +181,7 @@ export default function Shell({
           </form>
           <div className="ml-auto flex items-center gap-2 sm:gap-3">
             {topExtra}
+            <ThemeToggle />
             {bell && (
               <Link
                 href={bell.href}
