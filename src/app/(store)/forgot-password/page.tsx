@@ -4,6 +4,8 @@ import { getSettings } from "@/lib/settings";
 import { money } from "@/lib/fmt";
 import { Flash } from "@/components/ui";
 import { submitResetAction } from "@/app/actions/support";
+import { activePaymentMethods } from "@/lib/payments";
+import PaymentMethods from "@/components/PaymentMethods";
 
 export const metadata = { title: "Forgot password" };
 
@@ -11,10 +13,8 @@ export default async function ForgotPassword({ searchParams }: { searchParams: P
   const sp = await searchParams;
   const s = await getSettings();
   const fee = Number(s.password_reset_fee) || 0;
-  const accounts = String(s.payment_accounts || "")
-    .split("\n")
-    .map((x) => x.trim())
-    .filter(Boolean);
+  const methods = await activePaymentMethods();
+  const methodNames = methods.length ? methods.map((m) => String(m.name)) : s.withdrawal_methods;
 
   if (!s.password_reset_enabled) {
     return (
@@ -32,7 +32,7 @@ export default async function ForgotPassword({ searchParams }: { searchParams: P
 
   return (
     <div className="px-4 py-10 sm:py-14">
-      <div className="mx-auto w-full max-w-[560px]">
+      <div className="mx-auto w-full max-w-[640px]">
         <div className="flex items-center gap-3">
           <span className="grad grid h-11 w-11 place-items-center rounded-xl text-white">
             <KeyRound size={20} />
@@ -56,14 +56,12 @@ export default async function ForgotPassword({ searchParams }: { searchParams: P
           <div className="rounded-2xl border border-acc/30 bg-acc/[0.07] p-5">
             <div className="text-[13px] font-semibold uppercase tracking-[0.06em] text-acc">Step 1: Pay the reset fee</div>
             <div className="num mt-1 text-[26px] font-bold tracking-[-0.02em]">{money(fee, s.currency)}</div>
-            <p className="mt-1 text-[13.5px] text-mute">Send the fee to any of these company accounts, then take a screenshot:</p>
-            <ul className="mt-3 space-y-1.5 text-[13.5px]">
-              {accounts.map((a) => (
-                <li key={a} className="rounded-lg border border-line bg-panel px-3 py-2 font-medium">
-                  {a}
-                </li>
-              ))}
-            </ul>
+            <p className="mt-1 text-[13.5px] text-mute">
+              Send the fee to any of these company accounts (scan the QR code or use the account number), then take a screenshot:
+            </p>
+            <div className="mt-3">
+              <PaymentMethods methods={methods} fallback={String(s.payment_accounts || "")} />
+            </div>
           </div>
         )}
 
@@ -91,7 +89,7 @@ export default async function ForgotPassword({ searchParams }: { searchParams: P
                 <label className="block">
                   <span className="lbl">Paid with</span>
                   <select className="inp h-11" name="method" required>
-                    {s.withdrawal_methods.map((m) => (
+                    {methodNames.map((m) => (
                       <option key={m}>{m}</option>
                     ))}
                   </select>

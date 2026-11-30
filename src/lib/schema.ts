@@ -386,5 +386,19 @@ export const SCHEMA: string[] = [
     KEY support_messages_ticket_idx (ticket_id)
   ) ${T}`,
 
+  // Company payment methods shown to members (with optional QR code to scan and pay)
+  `CREATE TABLE IF NOT EXISTS payment_methods (
+    id              INT AUTO_INCREMENT PRIMARY KEY,
+    name            VARCHAR(100) NOT NULL,
+    account_title   VARCHAR(150) NOT NULL DEFAULT '',
+    account_number  VARCHAR(100) NOT NULL DEFAULT '',
+    bank_name       VARCHAR(150) NOT NULL DEFAULT '',
+    qr_url          VARCHAR(1000) NOT NULL DEFAULT '',
+    instructions    VARCHAR(500) NOT NULL DEFAULT '',
+    active          BOOLEAN NOT NULL DEFAULT TRUE,
+    sort            INT NOT NULL DEFAULT 0,
+    created_at      ${NOW}
+  ) ${T}`,
+
   `INSERT IGNORE INTO counters (name, value) VALUES ('member_code', 10000), ('invoice', 0), ('ticket', 0)`,
 ];

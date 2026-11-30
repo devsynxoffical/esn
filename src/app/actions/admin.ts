@@ -191,6 +191,56 @@ export async function rewardDeliveredAction(fd: FormData) {
 }
 
 // ---------------------------------------------------------------- products
+// ---------------------------------------------------------------- payment methods
+export async function savePaymentMethodAction(fd: FormData) {
+  const admin = await requireAdmin();
+  await handle("/admin/payment-methods", async () => {
+    const id = numv(fd, "id");
+    const name = str(fd, "name");
+    if (name.length < 2) fail("Enter the method name (e.g. JazzCash).");
+    const upload = await saveUpload(fd.get("qr"), ["image"]);
+    let qr = upload || str(fd, "qr_url");
+    if (bool(fd, "remove_qr")) qr = "";
+    if (qr && !/^(\/uploads\/|https?:\/\/|\/)/.test(qr)) fail("QR link must start with https:// or be an uploaded image.");
+    const vals = [
+      name.slice(0, 100),
+      str(fd, "account_title").slice(0, 150),
+      str(fd, "account_number").slice(0, 100),
+      str(fd, "bank_name").slice(0, 150),
+      qr.slice(0, 1000),
+      str(fd, "instructions").slice(0, 480),
+      bool(fd, "active"),
+      Math.floor(numv(fd, "sort") || 0),
+    ];
+    if (id > 0) {
+      await q(
+        `UPDATE payment_methods SET name=$1, account_title=$2, account_number=$3, bank_name=$4, qr_url=$5, instructions=$6,
+           active=$7, sort=$8 WHERE id=$9`,
+        [...vals, id],
+      );
+    } else {
+      await q(
+        `INSERT INTO payment_methods (name, account_title, account_number, bank_name, qr_url, instructions, active, sort)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+        vals,
+      );
+    }
+    await audit(pool(), admin.id, id > 0 ? "payment_method.update" : "payment_method.create", { name });
+    return `Payment method "${name}" saved.`;
+  });
+}
+
+export async function deletePaymentMethodAction(fd: FormData) {
+  const admin = await requireAdmin();
+  await handle("/admin/payment-methods", async () => {
+    const m = await one("SELECT name FROM payment_methods WHERE id = $1", [numv(fd, "id")]);
+    if (!m) fail("Payment method not found.");
+    await q("DELETE FROM payment_methods WHERE id = $1", [numv(fd, "id")]);
+    await audit(pool(), admin.id, "payment_method.delete", { name: m!.name });
+    return `Payment method "${m!.name}" deleted.`;
+  });
+}
+
 /** Quick price update for company products and joining plans (Admin → Products → Prices). */
 export async function quickPricesAction(fd: FormData) {
   const admin = await requireAdmin();

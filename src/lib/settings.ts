@@ -194,7 +194,7 @@ export const SETTING_DEFS: Record<SettingKey, SettingDef> = {
     type: "number",
   },
   payment_accounts: {
-    label: "Company payment accounts (shown on the reset page, one per line)",
+    label: "Fallback payment details (shown only when no Payment Method is added; one per line)",
     group: "Support & Password Reset",
     type: "textarea",
   },

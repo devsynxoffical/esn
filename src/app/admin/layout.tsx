@@ -47,6 +47,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       items: [
         { href: "/admin/withdrawals", label: "Payout Requests", icon: "withdraw", badge: c?.wd },
         { href: "/admin/epins", label: "E-Pins & Funds", icon: "epin" },
+        { href: "/admin/payment-methods", label: "Payment Methods", icon: "card" },
         { href: "/admin/orders", label: "Orders & Dispatch", icon: "truck", badge: c?.orders },
         { href: "/admin/invoices", label: "Invoices", icon: "invoice" },
         { href: "/admin/rewards", label: "Rank Rewards", icon: "gift", badge: c?.gifts },
