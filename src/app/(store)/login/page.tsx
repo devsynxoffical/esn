@@ -33,7 +33,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
 
           <form action={loginAction} className="space-y-5">
             <label className="block">
-              <span className="lbl">Member ID or mobile number</span>
+              <span className="lbl">Member ID, mobile number or email</span>
               <span className="relative block">
                 <UserRound size={17} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-mute" />
                 <input
@@ -41,7 +41,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
                   name="id"
                   required
                   autoComplete="username"
-                  placeholder="ESN10001 or 03001234567"
+                  placeholder="ESN10001, 03001234567 or you@email.com"
                   autoFocus
                 />
               </span>

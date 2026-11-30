@@ -4,13 +4,17 @@ import { q } from "@/lib/db";
 import { DEMO_PASSWORD, DEMO_EMAIL_DOMAIN } from "@/lib/demo";
 import { money } from "@/lib/fmt";
 import { Card, PageHead, Flash, Table, Badge, Empty } from "@/components/ui";
-import { generateDemoAction, resetDataAction } from "@/app/actions/admin";
+import { generateDemoAction, resetDataAction, testEmailAction } from "@/app/actions/admin";
+import { mailerKind } from "@/lib/mailer";
+import { getSettings } from "@/lib/settings";
 
 export const maxDuration = 300;
 
 export default async function Tools({ searchParams }: { searchParams: Promise<{ ok?: string; err?: string }> }) {
   const sp = await searchParams;
-  await requireAdmin();
+  const admin = await requireAdmin();
+  const s = await getSettings();
+  const kind = mailerKind();
   const demo = await q(
     `SELECT u.code, u.name, u.phone, u.status, u.left_count, u.right_count, u.earning_balance
      FROM users u WHERE u.email LIKE $1 ORDER BY u.total_earned DESC, u.id LIMIT 12`,
@@ -20,6 +24,32 @@ export default async function Tools({ searchParams }: { searchParams: Promise<{ 
     <>
       <PageHead title="Testing Tools" sub="Fill the system with realistic demo data to test every screen, then reset before going live." />
       <Flash sp={sp} />
+      <Card title="Email (registration codes)" className="mb-4">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="text-[13.5px]">
+            <div className="flex items-center gap-2">
+              Sending:{" "}
+              {kind ? <Badge tone="ok">{kind === "resend" ? "Resend API" : "SMTP"}</Badge> : <Badge tone="bad">not set up</Badge>}
+              · Email code at sign-up:{" "}
+              {s.email_verification && kind ? <Badge tone="ok">on</Badge> : <Badge tone="warn">off</Badge>}
+            </div>
+            <p className="mt-2 max-w-2xl text-mute">
+              {kind
+                ? "New members get a 6-digit code by email and the account is created only after they enter it. Turn it off in Master Settings > Registration."
+                : "Add RESEND_API_KEY and EMAIL_FROM (or SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD, EMAIL_FROM) to the environment variables and restart. Until then members register without an email code."}
+            </p>
+          </div>
+          {kind && (
+            <form action={testEmailAction} className="flex flex-wrap items-end gap-2">
+              <label className="block w-64">
+                <span className="lbl">Send a test email to</span>
+                <input className="inp" name="to" type="email" required defaultValue={admin.email ?? ""} placeholder="you@example.com" />
+              </label>
+              <button className="btn btn-ghost">Send test</button>
+            </form>
+          )}
+        </div>
+      </Card>
       <div className="grid gap-4 lg:grid-cols-2">
         <Card title="Generate demo data">
           <p className="mb-4 text-[13.5px] text-mute">

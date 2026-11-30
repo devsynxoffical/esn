@@ -191,6 +191,23 @@ export async function rewardDeliveredAction(fd: FormData) {
 }
 
 // ---------------------------------------------------------------- products
+// ---------------------------------------------------------------- email test
+export async function testEmailAction(fd: FormData) {
+  await requireAdmin();
+  await handle("/admin/tools", async () => {
+    const to = str(fd, "to");
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(to)) fail("Enter a valid email address.");
+    const { sendMail, codeEmail } = await import("@/lib/mailer");
+    const m = codeEmail({ site: "Elite Sales Network", name: "Admin", code: "123456", minutes: 15, purpose: "This is a test email. Sign-up codes will look like this:" });
+    try {
+      await sendMail({ ...m, to, subject: "Test email from your ESN website" });
+    } catch (e) {
+      fail(`Sending failed: ${e instanceof Error ? e.message.slice(0, 200) : "unknown error"}`);
+    }
+    return `Test email sent to ${to}. Check the inbox and spam folder.`;
+  });
+}
+
 // ---------------------------------------------------------------- payment methods
 export async function savePaymentMethodAction(fd: FormData) {
   const admin = await requireAdmin();

@@ -4,6 +4,7 @@ import { getSettings } from "@/lib/settings";
 import { money } from "@/lib/fmt";
 import { Flash } from "@/components/ui";
 import RegisterWizard from "@/components/RegisterWizard";
+import { verificationOn } from "@/lib/registration";
 
 export const metadata = { title: "Create account" };
 
@@ -60,6 +61,7 @@ export default async function Register({
           leg={leg}
           requireSponsor={!!s.require_sponsor}
           requireCnic={!!s.require_cnic}
+          requireEmail={await verificationOn()}
         />
       </div>
     </div>

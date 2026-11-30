@@ -36,6 +36,7 @@ export default function RegisterWizard({
   leg,
   requireSponsor,
   requireCnic,
+  requireEmail,
 }: {
   plans: Plan[];
   products: Product[];
@@ -46,6 +47,7 @@ export default function RegisterWizard({
   leg: "L" | "R";
   requireSponsor: boolean;
   requireCnic: boolean;
+  requireEmail: boolean;
 }) {
   const [step, setStep] = useState(0);
   const panels = useRef<(HTMLDivElement | null)[]>([]);
@@ -194,7 +196,18 @@ export default function RegisterWizard({
             <Field label="City" name="city" required placeholder="Lahore" />
           </div>
           <Field label="Delivery address" name="address" required autoComplete="street-address" placeholder="House, street, area" />
-          <Field label="Email" name="email" type="email" optional autoComplete="email" placeholder="you@example.com" />
+          <Field
+            label="Email"
+            name="email"
+            type="email"
+            required={requireEmail}
+            optional={!requireEmail}
+            autoComplete="email"
+            placeholder="you@example.com"
+          />
+          {requireEmail && (
+            <p className="-mt-2 text-[12.5px] text-mute">We send a 6-digit code to this email to confirm your account.</p>
+          )}
         </div>
 
         {/* 4. password */}
@@ -213,7 +226,9 @@ export default function RegisterWizard({
             </span>
           </label>
           <p className="rounded-lg bg-bg/50 px-3 py-2.5 text-[12.5px] text-mute">
-            After signing up, pay at the office to get your 16-digit E-Pin. Enter it in your dashboard to activate your ID.
+            {requireEmail
+              ? "Next, enter the 6-digit code we email you. Then pay at the office for your 16-digit E-Pin and activate your ID."
+              : "After signing up, pay at the office to get your 16-digit E-Pin. Enter it in your dashboard to activate your ID."}
           </p>
         </div>
 
@@ -230,7 +245,7 @@ export default function RegisterWizard({
             </button>
           ) : (
             <button type="submit" className="btn btn-acc h-12 flex-1">
-              Create my account <ArrowRight size={17} />
+              {requireEmail ? "Continue to email code" : "Create my account"} <ArrowRight size={17} />
             </button>
           )}
         </div>

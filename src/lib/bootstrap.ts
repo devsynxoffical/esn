@@ -1,5 +1,5 @@
 import { one, q, tx } from "./db";
-import { SCHEMA } from "./schema";
+import { SCHEMA, ADDED_COLUMNS } from "./schema";
 import { seedDefaults } from "./seed";
 import { normPhone } from "./validate";
 
@@ -31,6 +31,13 @@ async function setup() {
   }
   // Tables (CREATE TABLE IF NOT EXISTS, so this is safe on every start)
   for (const sql of SCHEMA) await q(sql);
+  for (const [table, col, def] of ADDED_COLUMNS) {
+    const has = await one(
+      "SELECT 1 AS ok FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = $1 AND column_name = $2",
+      [table, col],
+    );
+    if (!has) await q(`ALTER TABLE \`${table}\` ADD COLUMN \`${col}\` ${def}`);
+  }
   await tx(async (c) => {
     await c.lock("setup");
     const admin = await one("SELECT id FROM users WHERE role = 'admin' LIMIT 1", [], c);

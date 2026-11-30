@@ -66,6 +66,18 @@ Login at `/login` with Member ID `ADMIN` (or `ADMIN_PHONE`) and `ADMIN_PASSWORD`
 
 Build and start commands come from `railway.json` (`npm run build`, `npm start`).
 
+### Email codes at sign-up
+
+New members get a 6-digit code by email; the account is created only after they enter it. Add one of these and
+restart (until then members register without a code):
+
+- **Resend** (works on Railway Hobby, which blocks SMTP): create a free account at resend.com, verify your domain,
+  then add `RESEND_API_KEY` and `EMAIL_FROM` = `Elite Sales Network <no-reply@yourdomain.com>`.
+- **SMTP** (cPanel mailbox, Gmail app password, etc.): `SMTP_HOST`, `SMTP_PORT` (465 or 587), `SMTP_USER`,
+  `SMTP_PASSWORD`, `EMAIL_FROM`.
+
+Check it in Admin → Testing Tools → Send test. Turn the code step on or off in Master Settings → Registration.
+
 ## Deploy on cPanel (Setup Node.js App)
 
 ```bash

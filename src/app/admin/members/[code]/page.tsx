@@ -51,7 +51,8 @@ export default async function MemberDetail({
         sub={
           <>
             <Badge>{u.status}</Badge> {u.plan} · Sponsor {u.sponsor_code ?? "None"} · Placed under {u.parent_code ?? "None"}{" "}
-            {u.position ? `(${u.position === "L" ? "Left" : "Right"})` : ""}
+            {u.position ? `(${u.position === "L" ? "Left" : "Right"})` : ""}{" "}
+            {u.email && <Badge tone={u.email_verified_at ? "ok" : "mute"}>{u.email_verified_at ? "Email verified" : "Email not verified"}</Badge>}
           </>
         }
         actions={

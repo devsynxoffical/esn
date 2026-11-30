@@ -386,6 +386,24 @@ export const SCHEMA: string[] = [
     KEY support_messages_ticket_idx (ticket_id)
   ) ${T}`,
 
+  // Sign-ups waiting for the email code. The account is created only after the code is entered.
+  `CREATE TABLE IF NOT EXISTS registration_pending (
+    id              INT AUTO_INCREMENT PRIMARY KEY,
+    token_hash      CHAR(64) NOT NULL UNIQUE,
+    email           VARCHAR(191) NOT NULL,
+    phone           VARCHAR(40) NOT NULL,
+    payload         TEXT NOT NULL,
+    code_hash       CHAR(64) NOT NULL,
+    expires_at      DATETIME NOT NULL,
+    attempts        INT NOT NULL DEFAULT 0,
+    sends           INT NOT NULL DEFAULT 1,
+    last_sent_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    ip              VARCHAR(100) NULL,
+    created_at      ${NOW},
+    KEY registration_pending_email_idx (email),
+    KEY registration_pending_created_idx (created_at)
+  ) ${T}`,
+
   // Company payment methods shown to members (with optional QR code to scan and pay)
   `CREATE TABLE IF NOT EXISTS payment_methods (
     id              INT AUTO_INCREMENT PRIMARY KEY,
@@ -402,3 +420,6 @@ export const SCHEMA: string[] = [
 
   `INSERT IGNORE INTO counters (name, value) VALUES ('member_code', 10000), ('invoice', 0), ('ticket', 0)`,
 ];
+
+/** Columns added after the first release: [table, column, definition]. Added on start when missing. */
+export const ADDED_COLUMNS: [string, string, string][] = [["users", "email_verified_at", "DATETIME NULL"]];
