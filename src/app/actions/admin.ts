@@ -1,6 +1,6 @@
 "use server";
 
-import { one, q, tx, fail, pool } from "@/lib/db";
+import { one, q, tx, fail, pool, insert, run } from "@/lib/db";
 import { requireAdmin } from "@/lib/auth";
 import { handle, str, numv, bool } from "@/lib/action";
 import { activate, audit, credit, nextMemberCode, runDueClosings } from "@/lib/engine";
@@ -70,7 +70,7 @@ export async function resetSettingAction(fd: FormData) {
   await handle("/admin/settings", async () => {
     const key = str(fd, "key") as SettingKey;
     if (!(key in DEFAULTS)) fail("Unknown setting.");
-    await q("DELETE FROM settings WHERE key = $1", [key]);
+    await q("DELETE FROM settings WHERE `key` = $1", [key]);
     await audit(pool(), admin.id, "settings.reset", { key });
     return "Setting reset to default.";
   });
@@ -278,9 +278,10 @@ export async function createMemberAction(fd: FormData) {
 
       code = await tx(async (c) => {
         const newCode = await nextMemberCode(c);
-        const u = await one(
+        const u = { id: 0 };
+        u.id = await insert(
           `INSERT INTO users (code, name, phone, cnic, city, address, password_hash, sponsor_id, preferred_leg, plan_id, product_id, is_company)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id`,
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
           [
             newCode, name, phone || `company-${newCode}`, cnic || null, str(fd, "city") || null, str(fd, "address") || null,
             hashPassword(password), sponsor?.id ?? null, leg, plan!.id, numv(fd, "product_id") || null, isCompany,
@@ -372,7 +373,8 @@ export async function resetPasswordAction(fd: FormData) {
   await handle(`/admin/members/${code}`, async () => {
     const pw = String(fd.get("password") ?? "");
     if (pw.length < 8) fail("Password must be at least 8 characters.");
-    const u = await one("UPDATE users SET password_hash = $2 WHERE code = $1 RETURNING id", [code, hashPassword(pw)]);
+    const u = await one("SELECT id FROM users WHERE code = $1", [code]);
+    if (u) await q("UPDATE users SET password_hash = $2 WHERE id = $1", [u.id, hashPassword(pw)]);
     if (!u) fail("Member not found.");
     await q("DELETE FROM sessions WHERE user_id = $1", [u!.id]);
     await audit(pool(), admin.id, "member.password_reset", { code });
@@ -443,7 +445,8 @@ export async function adminTransferPinAction(fd: FormData) {
 export async function revokePinAction(fd: FormData) {
   const admin = await requireAdmin();
   await handle(back(fd, "/admin/epins"), async () => {
-    const r = await one("UPDATE epins SET status = 'revoked' WHERE id = $1 AND status = 'unused' RETURNING code", [numv(fd, "id")]);
+    const r = await one("SELECT code FROM epins WHERE id = $1 AND status = 'unused'", [numv(fd, "id")]);
+    if (r && !(await run("UPDATE epins SET status = 'revoked' WHERE id = $1 AND status = 'unused'", [numv(fd, "id")])).affectedRows) fail("E-Pin changed. Refresh and try again.");
     if (!r) fail("Only unused E-Pins can be revoked.");
     await audit(pool(), admin.id, "epin.revoke", { pin: r!.code.slice(-4) });
     return "E-Pin revoked.";
@@ -569,7 +572,7 @@ export async function createAdminAction(fd: FormData) {
     const name = str(fd, "name");
     if (!name || !isPhone(phone) || pw.length < 8) fail("Name, valid mobile and 8+ character password required.");
     if (await one("SELECT 1 FROM users WHERE phone = $1 AND role = 'admin'", [phone])) fail("An admin with this mobile exists.");
-    const n = await one<{ n: number }>("SELECT count(*)::int + 1 AS n FROM users WHERE role = 'admin'");
+    const n = await one<{ n: number }>("SELECT count(*) + 1 AS n FROM users WHERE role = 'admin'");
     await q(
       `INSERT INTO users (code, name, phone, password_hash, role, status, is_company) VALUES ($1,$2,$3,$4,'admin','active',true)`,
       [`ADMIN${n!.n}`, name, phone, hashPassword(pw)],

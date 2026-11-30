@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { randomBytes } from "node:crypto";
 import { fail } from "./db";
 
-export const UPLOAD_DIR = process.env.UPLOAD_DIR || join(process.cwd(), "uploads");
+// turbopackIgnore keeps the build from bundling the whole project folder because of this runtime path
+export const UPLOAD_DIR = process.env.UPLOAD_DIR || join(/* turbopackIgnore: true */ process.cwd(), "uploads");
 
 const TYPES: Record<string, string> = {
   "image/png": "png",

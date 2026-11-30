@@ -1,327 +1,348 @@
-// Database schema (idempotent). Applied automatically on startup and by `npm run db:migrate`.
-export const SCHEMA_SQL = `
--- ESN (Elite Sales Network) database schema. Idempotent: safe to run many times.
+// Database schema for MySQL 8+ / MariaDB 10.3+ (idempotent).
+// Applied automatically on first start and by `npm run db:migrate`.
+// All times are stored in UTC.
 
-CREATE TABLE IF NOT EXISTS settings (
-  key         TEXT PRIMARY KEY,
-  value       JSONB NOT NULL,
-  updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
-);
+const T = "ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci";
+const MONEY = "DECIMAL(14,2)";
+const NOW = "DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP";
 
--- The 3 plan models (Networker / Distributor / Manager). Every money value is editable.
-CREATE TABLE IF NOT EXISTS plans (
-  id                    SERIAL PRIMARY KEY,
-  code                  TEXT UNIQUE NOT NULL,
-  name                  TEXT NOT NULL,
-  description           TEXT NOT NULL DEFAULT '',
-  price                 NUMERIC(14,2) NOT NULL DEFAULT 0,
-  direct_pair_bonus     NUMERIC(14,2) NOT NULL DEFAULT 0,
-  indirect_pair_bonus   NUMERIC(14,2) NOT NULL DEFAULT 0,
-  direct_referral_bonus NUMERIC(14,2) NOT NULL DEFAULT 0,
-  daily_cap_pairs       INT NOT NULL DEFAULT 0,          -- 0 = no pair cap
-  daily_cap_amount      NUMERIC(14,2) NOT NULL DEFAULT 0, -- 0 = no amount cap
-  monthly_salary        NUMERIC(14,2) NOT NULL DEFAULT 0,
-  is_distributor        BOOLEAN NOT NULL DEFAULT false,
-  is_manager            BOOLEAN NOT NULL DEFAULT false,
-  public                BOOLEAN NOT NULL DEFAULT true,   -- selectable at registration
-  active                BOOLEAN NOT NULL DEFAULT true,
-  sort                  INT NOT NULL DEFAULT 0
-);
+export const SCHEMA: string[] = [
+  `CREATE TABLE IF NOT EXISTS settings (
+    \`key\`     VARCHAR(100) PRIMARY KEY,
+    value       MEDIUMTEXT NOT NULL,
+    updated_at  ${NOW}
+  ) ${T}`,
 
-CREATE TABLE IF NOT EXISTS ranks (
-  id               SERIAL PRIMARY KEY,
-  level            INT UNIQUE NOT NULL,
-  name             TEXT NOT NULL,
-  pairs_required   INT NOT NULL,
-  reward_item      TEXT NOT NULL DEFAULT '',
-  reward_cash      NUMERIC(14,2) NOT NULL DEFAULT 0,
-  daily_cap_pairs  INT,              -- optional override of plan daily cap once this rank is reached
-  daily_cap_amount NUMERIC(14,2),    -- optional override
-  unlocks_distributor BOOLEAN NOT NULL DEFAULT false,
-  unlocks_manager     BOOLEAN NOT NULL DEFAULT false,
-  active           BOOLEAN NOT NULL DEFAULT true
-);
+  `CREATE TABLE IF NOT EXISTS counters (
+    name   VARCHAR(50) PRIMARY KEY,
+    value  BIGINT NOT NULL
+  ) ${T}`,
 
-CREATE TABLE IF NOT EXISTS users (
-  id                SERIAL PRIMARY KEY,
-  code              TEXT UNIQUE NOT NULL,
-  name              TEXT NOT NULL,
-  phone             TEXT NOT NULL,
-  email             TEXT,
-  cnic              TEXT,
-  city              TEXT,
-  address           TEXT,
-  password_hash     TEXT NOT NULL,
-  role              TEXT NOT NULL DEFAULT 'member' CHECK (role IN ('member','admin')),
-  status            TEXT NOT NULL DEFAULT 'inactive' CHECK (status IN ('inactive','active','blocked')),
-  is_company        BOOLEAN NOT NULL DEFAULT false,
-  plan_id           INT REFERENCES plans(id),
-  product_id        INT,
-  sponsor_id        INT REFERENCES users(id),
-  preferred_leg     CHAR(1) CHECK (preferred_leg IN ('L','R')),
-  parent_id         INT REFERENCES users(id),
-  position          CHAR(1) CHECK (position IN ('L','R')),
-  depth             INT,
-  activated_at      TIMESTAMPTZ,
-  created_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
-  -- binary counters (active members only)
-  left_count        INT NOT NULL DEFAULT 0,
-  right_count       INT NOT NULL DEFAULT 0,
-  left_carry        INT NOT NULL DEFAULT 0,
-  right_carry       INT NOT NULL DEFAULT 0,
-  carry_updated_at  TIMESTAMPTZ,
-  direct_left       INT NOT NULL DEFAULT 0,
-  direct_right      INT NOT NULL DEFAULT 0,
-  first_pair_done   BOOLEAN NOT NULL DEFAULT false,
-  total_pairs       INT NOT NULL DEFAULT 0,
-  rank_level        INT NOT NULL DEFAULT 0,
-  rank_base_pairs   INT NOT NULL DEFAULT 0,
-  -- wallets
-  earning_balance   NUMERIC(14,2) NOT NULL DEFAULT 0,
-  epin_balance      NUMERIC(14,2) NOT NULL DEFAULT 0,
-  total_earned      NUMERIC(14,2) NOT NULL DEFAULT 0,
-  -- payout account (saved for withdrawals)
-  payout_method     TEXT,
-  payout_title      TEXT,
-  payout_account    TEXT,
-  payout_bank       TEXT,
-  -- portals
-  distributor_override BOOLEAN NOT NULL DEFAULT false,
-  manager_override     BOOLEAN NOT NULL DEFAULT false,
-  brand_name        TEXT,
-  brand_logo_url    TEXT,
-  brand_description TEXT,
-  CONSTRAINT users_slot_unique UNIQUE (parent_id, position)
-);
-CREATE INDEX IF NOT EXISTS users_sponsor_idx ON users(sponsor_id);
-CREATE INDEX IF NOT EXISTS users_parent_idx ON users(parent_id);
-CREATE INDEX IF NOT EXISTS users_phone_idx ON users(phone);
-CREATE INDEX IF NOT EXISTS users_cnic_idx ON users(cnic);
+  // The 3 plan models (Networker / Distributor / Manager). Every money value is editable.
+  `CREATE TABLE IF NOT EXISTS plans (
+    id                    INT AUTO_INCREMENT PRIMARY KEY,
+    code                  VARCHAR(60) NOT NULL UNIQUE,
+    name                  VARCHAR(150) NOT NULL,
+    description           TEXT NOT NULL DEFAULT (''),
+    price                 ${MONEY} NOT NULL DEFAULT 0,
+    direct_pair_bonus     ${MONEY} NOT NULL DEFAULT 0,
+    indirect_pair_bonus   ${MONEY} NOT NULL DEFAULT 0,
+    direct_referral_bonus ${MONEY} NOT NULL DEFAULT 0,
+    daily_cap_pairs       INT NOT NULL DEFAULT 0,
+    daily_cap_amount      ${MONEY} NOT NULL DEFAULT 0,
+    monthly_salary        ${MONEY} NOT NULL DEFAULT 0,
+    is_distributor        BOOLEAN NOT NULL DEFAULT FALSE,
+    is_manager            BOOLEAN NOT NULL DEFAULT FALSE,
+    public                BOOLEAN NOT NULL DEFAULT TRUE,
+    active                BOOLEAN NOT NULL DEFAULT TRUE,
+    sort                  INT NOT NULL DEFAULT 0
+  ) ${T}`,
 
-CREATE TABLE IF NOT EXISTS sessions (
-  token_hash  TEXT PRIMARY KEY,
-  user_id     INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  expires_at  TIMESTAMPTZ NOT NULL,
-  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
-);
+  `CREATE TABLE IF NOT EXISTS ranks (
+    id                  INT AUTO_INCREMENT PRIMARY KEY,
+    level               INT NOT NULL UNIQUE,
+    name                VARCHAR(100) NOT NULL,
+    pairs_required      INT NOT NULL,
+    reward_item         VARCHAR(255) NOT NULL DEFAULT '',
+    reward_cash         ${MONEY} NOT NULL DEFAULT 0,
+    daily_cap_pairs     INT NULL,
+    daily_cap_amount    ${MONEY} NULL,
+    unlocks_distributor BOOLEAN NOT NULL DEFAULT FALSE,
+    unlocks_manager     BOOLEAN NOT NULL DEFAULT FALSE,
+    active              BOOLEAN NOT NULL DEFAULT TRUE
+  ) ${T}`,
 
-CREATE TABLE IF NOT EXISTS login_attempts (
-  id          BIGSERIAL PRIMARY KEY,
-  identifier  TEXT NOT NULL,
-  ip          TEXT,
-  success     BOOLEAN NOT NULL,
-  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-CREATE INDEX IF NOT EXISTS login_attempts_idx ON login_attempts(identifier, created_at);
+  `CREATE TABLE IF NOT EXISTS products (
+    id           INT AUTO_INCREMENT PRIMARY KEY,
+    slug         VARCHAR(191) NOT NULL UNIQUE,
+    name         VARCHAR(255) NOT NULL,
+    category     VARCHAR(100) NOT NULL DEFAULT 'General',
+    description  TEXT NOT NULL DEFAULT (''),
+    specs        TEXT NOT NULL DEFAULT (''),
+    price        ${MONEY} NOT NULL DEFAULT 0,
+    image_url    VARCHAR(1000) NOT NULL DEFAULT '',
+    is_package   BOOLEAN NOT NULL DEFAULT FALSE,
+    vendor_id    INT NULL,
+    status       VARCHAR(20) NOT NULL DEFAULT 'approved',
+    admin_note   TEXT NULL,
+    active       BOOLEAN NOT NULL DEFAULT TRUE,
+    sort         INT NOT NULL DEFAULT 0,
+    created_at   ${NOW},
+    KEY products_vendor_idx (vendor_id)
+  ) ${T}`,
 
-CREATE TABLE IF NOT EXISTS products (
-  id           SERIAL PRIMARY KEY,
-  slug         TEXT UNIQUE NOT NULL,
-  name         TEXT NOT NULL,
-  category     TEXT NOT NULL DEFAULT 'General',
-  description  TEXT NOT NULL DEFAULT '',
-  specs        TEXT NOT NULL DEFAULT '',      -- one spec per line
-  price        NUMERIC(14,2) NOT NULL DEFAULT 0,
-  image_url    TEXT NOT NULL DEFAULT '',
-  is_package   BOOLEAN NOT NULL DEFAULT false, -- selectable as the joining product
-  vendor_id    INT REFERENCES users(id),       -- distributor products
-  status       TEXT NOT NULL DEFAULT 'approved' CHECK (status IN ('pending','approved','rejected')),
-  admin_note   TEXT,
-  active       BOOLEAN NOT NULL DEFAULT true,
-  sort         INT NOT NULL DEFAULT 0,
-  created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
-);
+  `CREATE TABLE IF NOT EXISTS users (
+    id                INT AUTO_INCREMENT PRIMARY KEY,
+    code              VARCHAR(40) NOT NULL UNIQUE,
+    name              VARCHAR(150) NOT NULL,
+    phone             VARCHAR(40) NOT NULL,
+    email             VARCHAR(191) NULL,
+    cnic              VARCHAR(40) NULL,
+    city              VARCHAR(100) NULL,
+    address           VARCHAR(500) NULL,
+    password_hash     VARCHAR(255) NOT NULL,
+    role              VARCHAR(10) NOT NULL DEFAULT 'member',
+    status            VARCHAR(10) NOT NULL DEFAULT 'inactive',
+    is_company        BOOLEAN NOT NULL DEFAULT FALSE,
+    plan_id           INT NULL,
+    product_id        INT NULL,
+    sponsor_id        INT NULL,
+    preferred_leg     CHAR(1) NULL,
+    parent_id         INT NULL,
+    position          CHAR(1) NULL,
+    depth             INT NULL,
+    activated_at      DATETIME NULL,
+    created_at        ${NOW},
+    left_count        INT NOT NULL DEFAULT 0,
+    right_count       INT NOT NULL DEFAULT 0,
+    left_carry        INT NOT NULL DEFAULT 0,
+    right_carry       INT NOT NULL DEFAULT 0,
+    carry_updated_at  DATETIME NULL,
+    direct_left       INT NOT NULL DEFAULT 0,
+    direct_right      INT NOT NULL DEFAULT 0,
+    first_pair_done   BOOLEAN NOT NULL DEFAULT FALSE,
+    total_pairs       INT NOT NULL DEFAULT 0,
+    rank_level        INT NOT NULL DEFAULT 0,
+    rank_base_pairs   INT NOT NULL DEFAULT 0,
+    earning_balance   ${MONEY} NOT NULL DEFAULT 0,
+    epin_balance      ${MONEY} NOT NULL DEFAULT 0,
+    total_earned      ${MONEY} NOT NULL DEFAULT 0,
+    payout_method     VARCHAR(50) NULL,
+    payout_title      VARCHAR(150) NULL,
+    payout_account    VARCHAR(100) NULL,
+    payout_bank       VARCHAR(150) NULL,
+    distributor_override BOOLEAN NOT NULL DEFAULT FALSE,
+    manager_override     BOOLEAN NOT NULL DEFAULT FALSE,
+    brand_name        VARCHAR(150) NULL,
+    brand_logo_url    VARCHAR(1000) NULL,
+    brand_description TEXT NULL,
+    UNIQUE KEY users_slot_unique (parent_id, position),
+    KEY users_sponsor_idx (sponsor_id),
+    KEY users_phone_idx (phone),
+    KEY users_cnic_idx (cnic),
+    KEY users_status_idx (status, role),
+    CONSTRAINT users_plan_fk FOREIGN KEY (plan_id) REFERENCES plans(id),
+    CONSTRAINT users_sponsor_fk FOREIGN KEY (sponsor_id) REFERENCES users(id),
+    CONSTRAINT users_parent_fk FOREIGN KEY (parent_id) REFERENCES users(id)
+  ) ${T}`,
 
-CREATE TABLE IF NOT EXISTS epins (
-  id          SERIAL PRIMARY KEY,
-  code        TEXT UNIQUE NOT NULL,
-  plan_id     INT NOT NULL REFERENCES plans(id),
-  status      TEXT NOT NULL DEFAULT 'unused' CHECK (status IN ('unused','used','revoked')),
-  source      TEXT NOT NULL DEFAULT 'admin' CHECK (source IN ('admin','wallet')),
-  batch       TEXT,
-  owner_id    INT REFERENCES users(id),
-  created_by  INT REFERENCES users(id),
-  used_by     INT REFERENCES users(id),
-  used_at     TIMESTAMPTZ,
-  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-CREATE INDEX IF NOT EXISTS epins_owner_idx ON epins(owner_id, status);
+  `CREATE TABLE IF NOT EXISTS sessions (
+    token_hash  CHAR(64) PRIMARY KEY,
+    user_id     INT NOT NULL,
+    expires_at  DATETIME NOT NULL,
+    created_at  ${NOW},
+    KEY sessions_user_idx (user_id),
+    CONSTRAINT sessions_user_fk FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+  ) ${T}`,
 
-CREATE TABLE IF NOT EXISTS activations (
-  id           SERIAL PRIMARY KEY,
-  user_id      INT UNIQUE NOT NULL REFERENCES users(id),
-  plan_id      INT NOT NULL REFERENCES plans(id),
-  method       TEXT NOT NULL CHECK (method IN ('epin','wallet','admin','company')),
-  epin_id      INT REFERENCES epins(id),
-  activated_by INT REFERENCES users(id),
-  amount       NUMERIC(14,2) NOT NULL,
-  cash_in      BOOLEAN NOT NULL DEFAULT true, -- true when this activation represents new cash to the company
-  day          DATE NOT NULL,
-  created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
-);
+  `CREATE TABLE IF NOT EXISTS login_attempts (
+    id          BIGINT AUTO_INCREMENT PRIMARY KEY,
+    identifier  VARCHAR(191) NOT NULL,
+    ip          VARCHAR(100) NULL,
+    success     BOOLEAN NOT NULL,
+    created_at  ${NOW},
+    KEY login_attempts_idx (identifier, created_at)
+  ) ${T}`,
 
-CREATE TABLE IF NOT EXISTS invoices (
-  id            SERIAL PRIMARY KEY,
-  number        TEXT UNIQUE NOT NULL,
-  user_id       INT NOT NULL REFERENCES users(id),
-  activation_id INT REFERENCES activations(id),
-  order_id      INT,
-  product_name  TEXT NOT NULL,
-  plan_name     TEXT NOT NULL,
-  amount        NUMERIC(14,2) NOT NULL,
-  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
-);
+  `CREATE TABLE IF NOT EXISTS epins (
+    id          INT AUTO_INCREMENT PRIMARY KEY,
+    code        VARCHAR(32) NOT NULL UNIQUE,
+    plan_id     INT NOT NULL,
+    status      VARCHAR(10) NOT NULL DEFAULT 'unused',
+    source      VARCHAR(10) NOT NULL DEFAULT 'admin',
+    batch       VARCHAR(40) NULL,
+    owner_id    INT NULL,
+    created_by  INT NULL,
+    used_by     INT NULL,
+    used_at     DATETIME NULL,
+    created_at  ${NOW},
+    KEY epins_owner_idx (owner_id, status),
+    KEY epins_batch_idx (batch),
+    CONSTRAINT epins_plan_fk FOREIGN KEY (plan_id) REFERENCES plans(id)
+  ) ${T}`,
 
-CREATE TABLE IF NOT EXISTS orders (
-  id             SERIAL PRIMARY KEY,
-  kind           TEXT NOT NULL CHECK (kind IN ('package','store')),
-  user_id        INT REFERENCES users(id),
-  product_id     INT REFERENCES products(id),
-  product_name   TEXT NOT NULL,
-  vendor_id      INT REFERENCES users(id),
-  qty            INT NOT NULL DEFAULT 1,
-  amount         NUMERIC(14,2) NOT NULL DEFAULT 0,
-  customer_name  TEXT,
-  phone          TEXT,
-  address        TEXT,
-  city           TEXT,
-  status         TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','dispatched','delivered','cancelled')),
-  courier        TEXT,
-  tracking_id    TEXT,
-  vendor_profit  NUMERIC(14,2) NOT NULL DEFAULT 0,
-  platform_fee   NUMERIC(14,2) NOT NULL DEFAULT 0,
-  settled        BOOLEAN NOT NULL DEFAULT false,
-  created_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
-  updated_at     TIMESTAMPTZ NOT NULL DEFAULT now()
-);
+  `CREATE TABLE IF NOT EXISTS activations (
+    id           INT AUTO_INCREMENT PRIMARY KEY,
+    user_id      INT NOT NULL UNIQUE,
+    plan_id      INT NOT NULL,
+    method       VARCHAR(10) NOT NULL,
+    epin_id      INT NULL,
+    activated_by INT NULL,
+    amount       ${MONEY} NOT NULL,
+    cash_in      BOOLEAN NOT NULL DEFAULT TRUE,
+    day          DATE NOT NULL,
+    created_at   ${NOW},
+    KEY activations_day_idx (day),
+    CONSTRAINT activations_user_fk FOREIGN KEY (user_id) REFERENCES users(id)
+  ) ${T}`,
 
--- Wallet ledger: every balance change is one row.
-CREATE TABLE IF NOT EXISTS transactions (
-  id            BIGSERIAL PRIMARY KEY,
-  user_id       INT NOT NULL REFERENCES users(id),
-  wallet        TEXT NOT NULL CHECK (wallet IN ('earning','epin')),
-  type          TEXT NOT NULL,
-  amount        NUMERIC(14,2) NOT NULL,
-  balance_after NUMERIC(14,2) NOT NULL,
-  note          TEXT,
-  ref_type      TEXT,
-  ref_id        BIGINT,
-  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-CREATE INDEX IF NOT EXISTS transactions_user_idx ON transactions(user_id, created_at DESC);
-CREATE INDEX IF NOT EXISTS transactions_type_idx ON transactions(type);
+  `CREATE TABLE IF NOT EXISTS invoices (
+    id            INT AUTO_INCREMENT PRIMARY KEY,
+    number        VARCHAR(40) NOT NULL UNIQUE,
+    user_id       INT NOT NULL,
+    activation_id INT NULL,
+    order_id      INT NULL,
+    product_name  VARCHAR(255) NOT NULL,
+    plan_name     VARCHAR(150) NOT NULL,
+    amount        ${MONEY} NOT NULL,
+    created_at    ${NOW},
+    KEY invoices_user_idx (user_id)
+  ) ${T}`,
 
-CREATE TABLE IF NOT EXISTS pairs (
-  id          BIGSERIAL PRIMARY KEY,
-  user_id     INT NOT NULL REFERENCES users(id),
-  day         DATE NOT NULL,
-  kind        TEXT NOT NULL CHECK (kind IN ('direct','indirect')),
-  amount      NUMERIC(14,2) NOT NULL,     -- value at creation
-  paid_amount NUMERIC(14,2) NOT NULL DEFAULT 0,
-  status      TEXT NOT NULL CHECK (status IN ('pending','paid','flushed')),
-  closing_id  INT,
-  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-CREATE INDEX IF NOT EXISTS pairs_user_day_idx ON pairs(user_id, day);
-CREATE INDEX IF NOT EXISTS pairs_status_idx ON pairs(status, day);
+  `CREATE TABLE IF NOT EXISTS orders (
+    id             INT AUTO_INCREMENT PRIMARY KEY,
+    kind           VARCHAR(10) NOT NULL,
+    user_id        INT NULL,
+    product_id     INT NULL,
+    product_name   VARCHAR(255) NOT NULL,
+    vendor_id      INT NULL,
+    qty            INT NOT NULL DEFAULT 1,
+    amount         ${MONEY} NOT NULL DEFAULT 0,
+    customer_name  VARCHAR(150) NULL,
+    phone          VARCHAR(40) NULL,
+    address        VARCHAR(500) NULL,
+    city           VARCHAR(100) NULL,
+    status         VARCHAR(12) NOT NULL DEFAULT 'pending',
+    courier        VARCHAR(100) NULL,
+    tracking_id    VARCHAR(100) NULL,
+    vendor_profit  ${MONEY} NOT NULL DEFAULT 0,
+    platform_fee   ${MONEY} NOT NULL DEFAULT 0,
+    settled        BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at     ${NOW},
+    updated_at     ${NOW},
+    KEY orders_status_idx (status),
+    KEY orders_user_idx (user_id),
+    KEY orders_vendor_idx (vendor_id)
+  ) ${T}`,
 
-CREATE TABLE IF NOT EXISTS closings (
-  id                   SERIAL PRIMARY KEY,
-  day                  DATE UNIQUE NOT NULL,
-  users_paid           INT NOT NULL DEFAULT 0,
-  pairs_paid           INT NOT NULL DEFAULT 0,
-  pairs_flushed        INT NOT NULL DEFAULT 0,
-  amount_paid          NUMERIC(14,2) NOT NULL DEFAULT 0,
-  amount_flushed       NUMERIC(14,2) NOT NULL DEFAULT 0,
-  normalization_factor NUMERIC(8,6) NOT NULL DEFAULT 1,
-  carry_expired        INT NOT NULL DEFAULT 0,
-  run_at               TIMESTAMPTZ NOT NULL DEFAULT now()
-);
+  // Wallet ledger: every balance change is one row.
+  `CREATE TABLE IF NOT EXISTS transactions (
+    id            BIGINT AUTO_INCREMENT PRIMARY KEY,
+    user_id       INT NOT NULL,
+    wallet        VARCHAR(10) NOT NULL,
+    type          VARCHAR(40) NOT NULL,
+    amount        ${MONEY} NOT NULL,
+    balance_after ${MONEY} NOT NULL,
+    note          VARCHAR(500) NULL,
+    ref_type      VARCHAR(20) NULL,
+    ref_id        BIGINT NULL,
+    created_at    ${NOW},
+    KEY transactions_user_idx (user_id, created_at),
+    KEY transactions_type_idx (type, created_at)
+  ) ${T}`,
 
--- Company-side ledger: flush-out profit, withdrawal fees, platform fees, expired carry.
-CREATE TABLE IF NOT EXISTS company_ledger (
-  id          BIGSERIAL PRIMARY KEY,
-  kind        TEXT NOT NULL,
-  amount      NUMERIC(14,2) NOT NULL,
-  user_id     INT REFERENCES users(id),
-  note        TEXT,
-  ref_id      BIGINT,
-  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-CREATE INDEX IF NOT EXISTS company_ledger_kind_idx ON company_ledger(kind);
+  `CREATE TABLE IF NOT EXISTS pairs (
+    id          BIGINT AUTO_INCREMENT PRIMARY KEY,
+    user_id     INT NOT NULL,
+    day         DATE NOT NULL,
+    kind        VARCHAR(10) NOT NULL,
+    amount      ${MONEY} NOT NULL,
+    paid_amount ${MONEY} NOT NULL DEFAULT 0,
+    status      VARCHAR(10) NOT NULL,
+    closing_id  INT NULL,
+    created_at  ${NOW},
+    KEY pairs_user_day_idx (user_id, day),
+    KEY pairs_status_idx (status, day)
+  ) ${T}`,
 
-CREATE TABLE IF NOT EXISTS withdrawals (
-  id              SERIAL PRIMARY KEY,
-  user_id         INT NOT NULL REFERENCES users(id),
-  amount          NUMERIC(14,2) NOT NULL,
-  fee_percent     NUMERIC(6,2) NOT NULL,
-  fee             NUMERIC(14,2) NOT NULL,
-  net             NUMERIC(14,2) NOT NULL,
-  method          TEXT NOT NULL,
-  account_title   TEXT NOT NULL,
-  account_number  TEXT NOT NULL,
-  bank_name       TEXT,
-  status          TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','paid','rejected')),
-  admin_note      TEXT,
-  processed_by    INT REFERENCES users(id),
-  processed_at    TIMESTAMPTZ,
-  created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-CREATE INDEX IF NOT EXISTS withdrawals_status_idx ON withdrawals(status);
-CREATE INDEX IF NOT EXISTS withdrawals_account_idx ON withdrawals(account_number);
+  `CREATE TABLE IF NOT EXISTS closings (
+    id                   INT AUTO_INCREMENT PRIMARY KEY,
+    day                  DATE NOT NULL UNIQUE,
+    users_paid           INT NOT NULL DEFAULT 0,
+    pairs_paid           INT NOT NULL DEFAULT 0,
+    pairs_flushed        INT NOT NULL DEFAULT 0,
+    amount_paid          ${MONEY} NOT NULL DEFAULT 0,
+    amount_flushed       ${MONEY} NOT NULL DEFAULT 0,
+    normalization_factor DECIMAL(8,6) NOT NULL DEFAULT 1,
+    carry_expired        INT NOT NULL DEFAULT 0,
+    run_at               ${NOW}
+  ) ${T}`,
 
-CREATE TABLE IF NOT EXISTS rank_achievements (
-  id          SERIAL PRIMARY KEY,
-  user_id     INT NOT NULL REFERENCES users(id),
-  rank_level  INT NOT NULL,
-  rank_name   TEXT NOT NULL,
-  reward_item TEXT NOT NULL DEFAULT '',
-  reward_cash NUMERIC(14,2) NOT NULL DEFAULT 0,
-  status      TEXT NOT NULL DEFAULT 'choose' CHECK (status IN ('choose','cash_paid','gift_pending','gift_delivered')),
-  created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
-  updated_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
-  UNIQUE (user_id, rank_level)
-);
+  // Company-side ledger: flush-out profit, withdrawal fees, platform fees, expired carry.
+  `CREATE TABLE IF NOT EXISTS company_ledger (
+    id          BIGINT AUTO_INCREMENT PRIMARY KEY,
+    kind        VARCHAR(30) NOT NULL,
+    amount      ${MONEY} NOT NULL,
+    user_id     INT NULL,
+    note        VARCHAR(500) NULL,
+    ref_id      BIGINT NULL,
+    created_at  ${NOW},
+    KEY company_ledger_kind_idx (kind)
+  ) ${T}`,
 
-CREATE TABLE IF NOT EXISTS training (
-  id          SERIAL PRIMARY KEY,
-  kind        TEXT NOT NULL CHECK (kind IN ('pdf','video')),
-  title       TEXT NOT NULL,
-  description TEXT NOT NULL DEFAULT '',
-  url         TEXT NOT NULL,
-  category    TEXT NOT NULL DEFAULT 'General',
-  sort        INT NOT NULL DEFAULT 0,
-  active      BOOLEAN NOT NULL DEFAULT true,
-  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
-);
+  `CREATE TABLE IF NOT EXISTS withdrawals (
+    id              INT AUTO_INCREMENT PRIMARY KEY,
+    user_id         INT NOT NULL,
+    amount          ${MONEY} NOT NULL,
+    fee_percent     DECIMAL(6,2) NOT NULL,
+    fee             ${MONEY} NOT NULL,
+    net             ${MONEY} NOT NULL,
+    method          VARCHAR(50) NOT NULL,
+    account_title   VARCHAR(150) NOT NULL,
+    account_number  VARCHAR(100) NOT NULL,
+    bank_name       VARCHAR(150) NULL,
+    status          VARCHAR(10) NOT NULL DEFAULT 'pending',
+    admin_note      VARCHAR(500) NULL,
+    processed_by    INT NULL,
+    processed_at    DATETIME NULL,
+    created_at      ${NOW},
+    KEY withdrawals_status_idx (status),
+    KEY withdrawals_account_idx (account_number),
+    KEY withdrawals_user_idx (user_id)
+  ) ${T}`,
 
-CREATE TABLE IF NOT EXISTS announcements (
-  id          SERIAL PRIMARY KEY,
-  title       TEXT NOT NULL,
-  body        TEXT NOT NULL DEFAULT '',
-  active      BOOLEAN NOT NULL DEFAULT true,
-  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
-);
+  `CREATE TABLE IF NOT EXISTS rank_achievements (
+    id          INT AUTO_INCREMENT PRIMARY KEY,
+    user_id     INT NOT NULL,
+    rank_level  INT NOT NULL,
+    rank_name   VARCHAR(100) NOT NULL,
+    reward_item VARCHAR(255) NOT NULL DEFAULT '',
+    reward_cash ${MONEY} NOT NULL DEFAULT 0,
+    status      VARCHAR(20) NOT NULL DEFAULT 'choose',
+    created_at  ${NOW},
+    updated_at  ${NOW},
+    UNIQUE KEY rank_achievements_unique (user_id, rank_level)
+  ) ${T}`,
 
-CREATE TABLE IF NOT EXISTS manager_runs (
-  id          SERIAL PRIMARY KEY,
-  kind        TEXT NOT NULL CHECK (kind IN ('salary','pool')),
-  month       TEXT NOT NULL,
-  recipients  INT NOT NULL,
-  total       NUMERIC(14,2) NOT NULL,
-  created_by  INT REFERENCES users(id),
-  created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
-  UNIQUE (kind, month)
-);
+  `CREATE TABLE IF NOT EXISTS training (
+    id          INT AUTO_INCREMENT PRIMARY KEY,
+    kind        VARCHAR(10) NOT NULL,
+    title       VARCHAR(255) NOT NULL,
+    description TEXT NOT NULL DEFAULT (''),
+    url         VARCHAR(1000) NOT NULL,
+    category    VARCHAR(100) NOT NULL DEFAULT 'General',
+    sort        INT NOT NULL DEFAULT 0,
+    active      BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at  ${NOW}
+  ) ${T}`,
 
-CREATE TABLE IF NOT EXISTS audit_logs (
-  id          BIGSERIAL PRIMARY KEY,
-  actor_id    INT REFERENCES users(id),
-  action      TEXT NOT NULL,
-  details     JSONB,
-  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
-);
+  `CREATE TABLE IF NOT EXISTS announcements (
+    id          INT AUTO_INCREMENT PRIMARY KEY,
+    title       VARCHAR(255) NOT NULL,
+    body        TEXT NOT NULL DEFAULT (''),
+    active      BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at  ${NOW}
+  ) ${T}`,
 
-CREATE SEQUENCE IF NOT EXISTS member_code_seq START 10001;
-CREATE SEQUENCE IF NOT EXISTS invoice_seq START 1;
-`;
+  `CREATE TABLE IF NOT EXISTS manager_runs (
+    id          INT AUTO_INCREMENT PRIMARY KEY,
+    kind        VARCHAR(10) NOT NULL,
+    month       VARCHAR(7) NOT NULL,
+    recipients  INT NOT NULL,
+    total       ${MONEY} NOT NULL,
+    created_by  INT NULL,
+    created_at  ${NOW},
+    UNIQUE KEY manager_runs_unique (kind, month)
+  ) ${T}`,
+
+  `CREATE TABLE IF NOT EXISTS audit_logs (
+    id          BIGINT AUTO_INCREMENT PRIMARY KEY,
+    actor_id    INT NULL,
+    action      VARCHAR(100) NOT NULL,
+    details     TEXT NULL,
+    created_at  ${NOW},
+    KEY audit_logs_created_idx (created_at)
+  ) ${T}`,
+
+  `INSERT IGNORE INTO counters (name, value) VALUES ('member_code', 10000), ('invoice', 0)`,
+];

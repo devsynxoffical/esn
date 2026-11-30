@@ -170,16 +170,23 @@ export const SETTING_DEFS: Record<SettingKey, SettingDef> = {
 };
 
 export async function getSettings(db?: Db): Promise<Settings> {
-  const rows = await q<{ key: string; value: unknown }>("SELECT key, value FROM settings", [], db);
+  const rows = await q<{ key: string; value: string }>("SELECT `key`, value FROM settings", [], db);
   const out = { ...DEFAULTS } as Record<string, unknown>;
-  for (const r of rows) if (r.key in DEFAULTS) out[r.key] = r.value;
+  for (const r of rows) {
+    if (!(r.key in DEFAULTS)) continue;
+    try {
+      out[r.key] = JSON.parse(r.value);
+    } catch {
+      out[r.key] = r.value;
+    }
+  }
   return out as Settings;
 }
 
 export async function saveSetting(key: SettingKey, value: unknown, db?: Db) {
   await q(
-    `INSERT INTO settings (key, value, updated_at) VALUES ($1, $2::jsonb, now())
-     ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`,
+    `INSERT INTO settings (\`key\`, value, updated_at) VALUES ($1, $2, now())
+     ON DUPLICATE KEY UPDATE value = VALUES(value), updated_at = now()`,
     [key, JSON.stringify(value)],
     db,
   );

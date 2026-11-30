@@ -1,8 +1,8 @@
-import { pool } from "../src/lib/db";
-import { SCHEMA_SQL } from "../src/lib/schema";
+import { pool, q } from "../src/lib/db";
+import { SCHEMA } from "../src/lib/schema";
 
 async function main() {
-  await pool().query(SCHEMA_SQL);
+  for (const sql of SCHEMA) await q(sql);
   console.log("Schema up to date.");
   await pool().end();
 }

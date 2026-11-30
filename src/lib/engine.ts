@@ -13,15 +13,59 @@
  *    Midnight closing pays up to the cap and flushes the rest to the company ledger.
  *  - Ranks: fresh or cumulative pair counting; reward = gift or cash (member chooses).
  */
-import type { PoolClient } from "pg";
-import { q, one, fail, type Db, type Row } from "./db";
+import { q, one, run, insert, nextval, fail, type Db, type Row, type Tx } from "./db";
 import { getSettings, type Settings } from "./settings";
 
 export const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 
-export async function todayIn(db: Db, tz: string): Promise<string> {
-  const r = await one<{ d: string }>("SELECT (now() AT TIME ZONE $1)::date::text AS d", [tz], db);
-  return r!.d;
+/** Calendar day (YYYY-MM-DD) in the given time zone. */
+export function dayIn(tz: string, at: Date = new Date()): string {
+  const fmt = (zone: string) =>
+    new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).format(at);
+  try {
+    return fmt(tz || "Asia/Karachi");
+  } catch {
+    return fmt("Asia/Karachi");
+  }
+}
+
+/** UTC offset of a time zone right now, e.g. "+05:00" (for CONVERT_TZ in SQL). */
+export function tzOffset(tz: string, at: Date = new Date()): string {
+  let zone = tz || "Asia/Karachi";
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: zone });
+  } catch {
+    zone = "Asia/Karachi";
+  }
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat("en-US", {
+      timeZone: zone,
+      hourCycle: "h23",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+    })
+      .formatToParts(at)
+      .map((x) => [x.type, x.value]),
+  );
+  const local = Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute);
+  const mins = Math.round((local - Math.floor(at.getTime() / 60000) * 60000) / 60000);
+  const sign = mins < 0 ? "-" : "+";
+  const a = Math.abs(mins);
+  return `${sign}${String(Math.floor(a / 60)).padStart(2, "0")}:${String(a % 60).padStart(2, "0")}`;
+}
+
+/** Add n days to a YYYY-MM-DD string. */
+export function addDays(day: string, n: number): string {
+  const d = new Date(`${day}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+export async function todayIn(_db: Db, tz: string): Promise<string> {
+  return dayIn(tz);
 }
 
 export const EARNING_TYPES = new Set([
@@ -48,12 +92,13 @@ export async function credit(
   if (amount === 0) return 0;
   const col = wallet === "earning" ? "earning_balance" : "epin_balance";
   const earned = wallet === "earning" && amount > 0 && EARNING_TYPES.has(type) ? amount : 0;
-  const row = await one<{ bal: number }>(
+  const upd = await run(
     `UPDATE users SET ${col} = ${col} + $2, total_earned = total_earned + $3
-     WHERE id = $1 AND ${col} + $2 >= 0 RETURNING ${col} AS bal`,
+     WHERE id = $1 AND ${col} + $2 >= 0`,
     [userId, amount, earned],
     db,
   );
+  const row = upd.affectedRows ? await one<{ bal: number }>(`SELECT ${col} AS bal FROM users WHERE id = $1`, [userId], db) : null;
   if (!row) fail(wallet === "earning" ? "Insufficient earning wallet balance." : "Insufficient E-Pin wallet balance.");
   await q(
     `INSERT INTO transactions (user_id, wallet, type, amount, balance_after, note, ref_type, ref_id)
@@ -81,8 +126,7 @@ export async function audit(db: Db, actorId: number | null, action: string, deta
 }
 
 export async function nextMemberCode(db: Db): Promise<string> {
-  const r = await one<{ n: number }>("SELECT nextval('member_code_seq') AS n", [], db);
-  return `ESN${r!.n}`;
+  return `ESN${await nextval("member_code", db)}`;
 }
 
 export async function getRoot(db: Db): Promise<Row | null> {
@@ -111,9 +155,9 @@ export async function findSlot(
     // first node (level order, left before right) inside the leg that has a free slot
     const r = await one<{ id: number; has_l: boolean; has_r: boolean }>(
       `WITH RECURSIVE t AS (
-         SELECT id, 1 AS d, ARRAY[0]::int[] AS path FROM users WHERE id = $1
+         SELECT id, 1 AS d, CAST('0' AS CHAR(10000)) AS path FROM users WHERE id = $1
          UNION ALL
-         SELECT u.id, t.d + 1, t.path || (CASE WHEN u.position = 'L' THEN 0 ELSE 1 END)
+         SELECT u.id, t.d + 1, CONCAT(t.path, CASE WHEN u.position = 'L' THEN '0' ELSE '1' END)
          FROM users u JOIN t ON u.parent_id = t.id
        )
        SELECT t.id,
@@ -156,9 +200,9 @@ export type ActivateInput = {
   placement?: { parentId: number | null; position: "L" | "R" | null }; // admin/company manual placement
 };
 
-export async function activate(c: PoolClient, input: ActivateInput) {
+export async function activate(c: Tx, input: ActivateInput) {
   // Serialize all tree mutations so counts and pairs are always consistent.
-  await c.query("SELECT pg_advisory_xact_lock(7701)");
+  await c.lock("tree");
   const s = await getSettings(c);
   const day = await todayIn(c, s.closing_timezone);
 
@@ -242,9 +286,9 @@ export async function activate(c: PoolClient, input: ActivateInput) {
   );
 
   const amount = input.method === "company" ? 0 : plan!.price;
-  const act = await one(
+  const actId = await insert(
     `INSERT INTO activations (user_id, plan_id, method, epin_id, activated_by, amount, cash_in, day)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
     [user!.id, plan!.id, input.method, epinId, input.actorId ?? input.payerId ?? null, amount, cashIn, day],
     c,
   );
@@ -256,18 +300,18 @@ export async function activate(c: PoolClient, input: ActivateInput) {
       (user!.product_id && (await one("SELECT * FROM products WHERE id = $1", [user!.product_id], c))) ||
       (await one("SELECT * FROM products WHERE is_package AND active ORDER BY sort, id LIMIT 1", [], c));
     const productName = product?.name ?? "Starter Product";
-    const order = await one(
+    const orderId = await insert(
       `INSERT INTO orders (kind, user_id, product_id, product_name, amount, customer_name, phone, address, city)
-       VALUES ('package',$1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
+       VALUES ('package',$1,$2,$3,$4,$5,$6,$7,$8)`,
       [user!.id, product?.id ?? null, productName, amount, user!.name, user!.phone, user!.address, user!.city],
       c,
     );
-    const n = await one<{ n: number }>("SELECT nextval('invoice_seq') AS n", [], c);
-    invoiceNumber = `INV-${new Date().getFullYear()}-${String(n!.n).padStart(6, "0")}`;
+    const n = await nextval("invoice", c);
+    invoiceNumber = `INV-${new Date().getFullYear()}-${String(n).padStart(6, "0")}`;
     await q(
       `INSERT INTO invoices (number, user_id, activation_id, order_id, product_name, plan_name, amount)
        VALUES ($1,$2,$3,$4,$5,$6,$7)`,
-      [invoiceNumber, user!.id, act!.id, order!.id, productName, plan!.name, amount],
+      [invoiceNumber, user!.id, actId, orderId, productName, plan!.name, amount],
       c,
     );
   }
@@ -298,24 +342,46 @@ export async function activate(c: PoolClient, input: ActivateInput) {
 }
 
 /** Walk all ancestors of the new node: update leg counts, carry, then match pairs. */
-async function propagate(c: PoolClient, newId: number, sponsorId: number | null, s: Settings, day: string) {
-  const rows = await q<{ id: number; side: "L" | "R"; left_carry: number; right_carry: number }>(
+async function propagate(c: Tx, newId: number, sponsorId: number | null, s: Settings, day: string) {
+  // every ancestor of the new node, and on which side of it the new node sits
+  const up = await q<{ id: number; side: "L" | "R" }>(
     `WITH RECURSIVE up AS (
-       SELECT parent_id AS id, position AS side FROM users WHERE id = $1 AND parent_id IS NOT NULL
+       SELECT parent_id AS id, position AS side, 1 AS lvl FROM users WHERE id = $1 AND parent_id IS NOT NULL
        UNION ALL
-       SELECT u.parent_id, u.position FROM users u JOIN up ON u.id = up.id WHERE u.parent_id IS NOT NULL
+       SELECT u.parent_id, u.position, up.lvl + 1 FROM users u JOIN up ON u.id = up.id WHERE u.parent_id IS NOT NULL
      )
-     UPDATE users u SET
-       left_count  = u.left_count  + (up.side = 'L')::int,
-       right_count = u.right_count + (up.side = 'R')::int,
-       left_carry  = u.left_carry  + (up.side = 'L')::int,
-       right_carry = u.right_carry + (up.side = 'R')::int,
-       carry_updated_at = now()
-     FROM up WHERE u.id = up.id
-     RETURNING u.id, up.side, u.left_carry, u.right_carry`,
+     SELECT id, side FROM up ORDER BY lvl`,
     [newId],
     c,
   );
+  const leftIds = up.filter((r) => r.side === "L").map((r) => r.id);
+  const rightIds = up.filter((r) => r.side === "R").map((r) => r.id);
+  for (let i = 0; i < leftIds.length; i += 1000) {
+    await q(
+      `UPDATE users SET left_count = left_count + 1, left_carry = left_carry + 1, carry_updated_at = now() WHERE id IN ($1)`,
+      [leftIds.slice(i, i + 1000)],
+      c,
+    );
+  }
+  for (let i = 0; i < rightIds.length; i += 1000) {
+    await q(
+      `UPDATE users SET right_count = right_count + 1, right_carry = right_carry + 1, carry_updated_at = now() WHERE id IN ($1)`,
+      [rightIds.slice(i, i + 1000)],
+      c,
+    );
+  }
+  // members who now have something on both legs (only they can make a pair)
+  const ready = new Set<number>();
+  const ids = up.map((r) => r.id);
+  for (let i = 0; i < ids.length; i += 1000) {
+    const rs = await q<{ id: number }>(
+      "SELECT id FROM users WHERE id IN ($1) AND left_carry > 0 AND right_carry > 0",
+      [ids.slice(i, i + 1000)],
+      c,
+    );
+    for (const r of rs) ready.add(r.id);
+  }
+  const rows = up.map((r) => ({ ...r, left_carry: ready.has(r.id) ? 1 : 0, right_carry: ready.has(r.id) ? 1 : 0 }));
 
   // sponsor's direct-leg counter (only if the sponsor is actually an ancestor)
   const sp = sponsorId ? rows.find((r) => r.id === sponsorId) : undefined;
@@ -347,10 +413,19 @@ export async function effectiveCap(db: Db, user: Row): Promise<{ pairs: number; 
   return { pairs, amount };
 }
 
-export async function matchPairs(c: PoolClient, userId: number, s: Settings, day: string) {
+/** Insert n identical pair rows. */
+async function insertPairs(c: Tx, userId: number, day: string, amount: number, paid: number, status: string, n: number) {
+  for (let done = 0; done < n; done += 500) {
+    const k = Math.min(500, n - done);
+    const vals = Array.from({ length: k }, () => "($1,$2,'indirect',$3,$4,$5)").join(",");
+    await q(`INSERT INTO pairs (user_id, day, kind, amount, paid_amount, status) VALUES ${vals}`, [userId, day, amount, paid, status], c);
+  }
+}
+
+export async function matchPairs(c: Tx, userId: number, s: Settings, day: string) {
   const u = await one(
     `SELECT u.*, p.direct_pair_bonus, p.indirect_pair_bonus, p.daily_cap_pairs, p.daily_cap_amount
-     FROM users u JOIN plans p ON p.id = u.plan_id WHERE u.id = $1 FOR UPDATE OF u`,
+     FROM users u JOIN plans p ON p.id = u.plan_id WHERE u.id = $1 FOR UPDATE`,
     [userId],
     c,
   );
@@ -364,14 +439,14 @@ export async function matchPairs(c: PoolClient, userId: number, s: Settings, day
     const ok = s.first_pair_requires_direct ? u.direct_left > 0 && u.direct_right > 0 : true;
     if (!ok || L < 1 || R < 1) return;
     const amt = r2(u.direct_pair_bonus);
-    const pr = await one(
-      `INSERT INTO pairs (user_id, day, kind, amount, paid_amount, status) VALUES ($1,$2,'direct',$3,$3,'paid') RETURNING id`,
+    const prId = await insert(
+      `INSERT INTO pairs (user_id, day, kind, amount, paid_amount, status) VALUES ($1,$2,'direct',$3,$3,'paid')`,
       [u.id, day, amt],
       c,
     );
     await credit(c, u.id, "earning", "direct_pair", amt, "Direct pair bonus (1 Left + 1 Right direct)", {
       type: "pair",
-      id: pr!.id,
+      id: prId,
     });
     L--;
     R--;
@@ -385,7 +460,7 @@ export async function matchPairs(c: PoolClient, userId: number, s: Settings, day
     if (s.pair_credit_mode === "instant") {
       const cap = await effectiveCap(c, u);
       const done = await one<{ n: number; amt: number }>(
-        `SELECT count(*)::int AS n, coalesce(sum(paid_amount),0) AS amt FROM pairs
+        `SELECT count(*) AS n, coalesce(sum(paid_amount),0) AS amt FROM pairs
          WHERE user_id = $1 AND day = $2 AND kind = 'indirect' AND status = 'paid'`,
         [u.id, day],
         c,
@@ -404,30 +479,15 @@ export async function matchPairs(c: PoolClient, userId: number, s: Settings, day
       }
       const flushN = n - paidN;
       if (paidN > 0) {
-        await q(
-          `INSERT INTO pairs (user_id, day, kind, amount, paid_amount, status)
-           SELECT $1, $2, 'indirect', $3, $3, 'paid' FROM generate_series(1, $4)`,
-          [u.id, day, amt, paidN],
-          c,
-        );
+        await insertPairs(c, u.id, day, amt, amt, "paid", paidN);
         await credit(c, u.id, "earning", "pair_bonus", amt * paidN, `Binary pair income: ${paidN} pair(s)`);
       }
       if (flushN > 0) {
-        await q(
-          `INSERT INTO pairs (user_id, day, kind, amount, paid_amount, status)
-           SELECT $1, $2, 'indirect', $3, 0, 'flushed' FROM generate_series(1, $4)`,
-          [u.id, day, amt, flushN],
-          c,
-        );
+        await insertPairs(c, u.id, day, amt, 0, "flushed", flushN);
         await companyLedger(c, "flush", amt * flushN, u.id, `Daily cap flush-out: ${flushN} pair(s)`);
       }
     } else {
-      await q(
-        `INSERT INTO pairs (user_id, day, kind, amount, status)
-         SELECT $1, $2, 'indirect', $3, 'pending' FROM generate_series(1, $4)`,
-        [u.id, day, amt, n],
-        c,
-      );
+      await insertPairs(c, u.id, day, amt, 0, "pending", n);
     }
     L -= n;
     R -= n;
@@ -451,8 +511,8 @@ export async function checkRanks(db: Db, userId: number, s: Settings) {
     const progress = s.rank_mode === "fresh" ? u!.total_pairs - u!.rank_base_pairs : u!.total_pairs;
     if (progress < next.pairs_required) return;
     await q(
-      `INSERT INTO rank_achievements (user_id, rank_level, rank_name, reward_item, reward_cash, status)
-       VALUES ($1,$2,$3,$4,$5,'choose') ON CONFLICT (user_id, rank_level) DO NOTHING`,
+      `INSERT IGNORE INTO rank_achievements (user_id, rank_level, rank_name, reward_item, reward_cash, status)
+       VALUES ($1,$2,$3,$4,$5,'choose')`,
       [userId, next.level, next.name, next.reward_item, next.reward_cash],
       db,
     );
@@ -477,8 +537,8 @@ export function rankProgress(u: Row, ranks: Row[], s: Settings) {
 // Midnight closing
 // ---------------------------------------------------------------------------
 
-export async function closeDay(c: PoolClient, day: string, actorId: number | null = null) {
-  await c.query("SELECT pg_advisory_xact_lock(7701)");
+export async function closeDay(c: Tx, day: string, actorId: number | null = null) {
+  await c.lock("tree");
   const s = await getSettings(c);
   const exists = await one("SELECT id FROM closings WHERE day = $1", [day], c);
   if (exists) return null;
@@ -532,7 +592,7 @@ export async function closeDay(c: PoolClient, day: string, actorId: number | nul
     if (totalPaid > budget) factor = Math.max(0, budget / totalPaid);
   }
 
-  const cl = await one(`INSERT INTO closings (day, normalization_factor) VALUES ($1,$2) RETURNING id`, [day, factor], c);
+  const cl = { id: await insert(`INSERT INTO closings (day, normalization_factor) VALUES ($1,$2)`, [day, factor], c) };
   let usersPaid = 0,
     pairsPaid = 0,
     pairsFlushed = 0,
@@ -543,7 +603,7 @@ export async function closeDay(c: PoolClient, day: string, actorId: number | nul
     if (p.paid.length) {
       const ids = p.paid.map((x) => x.id);
       await q(
-        `UPDATE pairs SET status = 'paid', paid_amount = round(amount * $2::numeric, 2), closing_id = $3 WHERE id = ANY($1::bigint[])`,
+        `UPDATE pairs SET status = 'paid', paid_amount = round(amount * $2, 2), closing_id = $3 WHERE id IN ($1)`,
         [ids, factor, cl!.id],
         c,
       );
@@ -567,7 +627,7 @@ export async function closeDay(c: PoolClient, day: string, actorId: number | nul
     }
     if (p.flushed.length) {
       const ids = p.flushed.map((x) => x.id);
-      await q(`UPDATE pairs SET status = 'flushed', closing_id = $2 WHERE id = ANY($1::bigint[])`, [ids, cl!.id], c);
+      await q(`UPDATE pairs SET status = 'flushed', closing_id = $2 WHERE id IN ($1)`, [ids, cl!.id], c);
       const f = p.flushed.reduce((a, x) => a + x.amount, 0);
       await companyLedger(c, "flush", f, p.userId, `Flush-out ${day}: ${p.flushed.length} pair(s) over daily cap`, cl!.id);
       pairsFlushed += p.flushed.length;
@@ -578,15 +638,14 @@ export async function closeDay(c: PoolClient, day: string, actorId: number | nul
   // Carry forward expiry
   let expired = 0;
   if (Number(s.carry_forward_days) > 0) {
-    const ex = await q(
+    const ex = await run(
       `UPDATE users SET left_carry = 0, right_carry = 0
        WHERE first_pair_done AND (left_carry > 0 OR right_carry > 0)
-         AND carry_updated_at < now() - ($1 || ' days')::interval
-       RETURNING id`,
-      [String(s.carry_forward_days)],
+         AND carry_updated_at < now() - INTERVAL $1 DAY`,
+      [Math.floor(Number(s.carry_forward_days))],
       c,
     );
-    expired = ex.length;
+    expired = ex.affectedRows;
   }
 
   await q(
@@ -599,15 +658,14 @@ export async function closeDay(c: PoolClient, day: string, actorId: number | nul
 }
 
 /** Close every past day that has not been closed yet. Safe to call often. */
-export async function runDueClosings(txRunner: <T>(fn: (c: PoolClient) => Promise<T>) => Promise<T>, actorId: number | null = null) {
+export async function runDueClosings(txRunner: <T>(fn: (c: Tx) => Promise<T>) => Promise<T>, actorId: number | null = null) {
   const s = await getSettings();
-  const today = await todayIn((await import("./db")).pool(), s.closing_timezone);
-  const days = await q<{ day: string }>(
-    `SELECT DISTINCT day FROM pairs WHERE status = 'pending' AND day < $1
-     UNION SELECT ($1::date - 1)::date AS day WHERE NOT EXISTS (SELECT 1 FROM closings WHERE day = $1::date - 1)
-     ORDER BY day`,
-    [today],
-  );
+  const today = dayIn(s.closing_timezone);
+  const yesterday = addDays(today, -1);
+  const pend = await q<{ day: string }>(`SELECT DISTINCT day FROM pairs WHERE status = 'pending' AND day < $1`, [today]);
+  const set = new Set(pend.map((r) => r.day));
+  if (!(await one("SELECT 1 FROM closings WHERE day = $1", [yesterday]))) set.add(yesterday);
+  const days = [...set].sort().map((day) => ({ day }));
   const results = [];
   for (const d of days) {
     const r = await txRunner((c) => closeDay(c, d.day, actorId));

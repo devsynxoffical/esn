@@ -10,7 +10,8 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
-  serverExternalPackages: ["pg"],
+  output: "standalone",
+  serverExternalPackages: ["mysql2"],
   experimental: {
     serverActions: {
       // uploads: images 5 MB, PDFs 25 MB, MP4 videos 45 MB

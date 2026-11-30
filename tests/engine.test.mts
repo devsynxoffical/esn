@@ -1,22 +1,29 @@
 /**
  * Commission engine tests. Runs against a throwaway database:
- *   TEST_DATABASE_URL=postgres://esn:esn@localhost:5432/esn_test npm test
+ *   TEST_DATABASE_URL=mysql://esn:esn@localhost:3306/esn_test npm test
  */
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 
-process.env.DATABASE_URL = process.env.TEST_DATABASE_URL || "postgres://esn:esn@localhost:5432/esn_test";
+process.env.DATABASE_URL = process.env.TEST_DATABASE_URL || "mysql://esn:esn@localhost:3306/esn_test";
+delete process.env.DB_NAME;
+delete process.env.DB_USER;
 
-const { pool, tx, one, q } = await import("../src/lib/db");
+const { pool, tx, one, q, insert } = await import("../src/lib/db");
 const { activate, closeDay, todayIn } = await import("../src/lib/engine");
 const { seedDefaults } = await import("../src/lib/seed");
-const { SCHEMA_SQL } = await import("../src/lib/schema");
+const { SCHEMA } = await import("../src/lib/schema");
 const { saveSetting } = await import("../src/lib/settings");
 const { requestWithdrawal, processWithdrawal } = await import("../src/lib/ops");
 
 async function reset() {
-  await pool().query("DROP SCHEMA public CASCADE; CREATE SCHEMA public;");
-  await pool().query(SCHEMA_SQL);
+  await tx(async (c) => {
+    const tables = await q<{ t: string }>("SELECT table_name AS t FROM information_schema.tables WHERE table_schema = DATABASE()", [], c);
+    await c.query("SET FOREIGN_KEY_CHECKS = 0");
+    for (const r of tables) await c.query(`DROP TABLE IF EXISTS \`${r.t}\``);
+    await c.query("SET FOREIGN_KEY_CHECKS = 1");
+  });
+  for (const sql of SCHEMA) await q(sql);
   await tx((c) => seedDefaults(c, { adminPhone: "03000000000", adminPassword: "x", withCompanyRoot: true }));
 }
 
@@ -25,11 +32,13 @@ let seq = 0;
 async function join_(sponsorCode: string | null, leg: "L" | "R") {
   const sp = sponsorCode ? await one("SELECT id FROM users WHERE code = $1", [sponsorCode]) : null;
   const code = `T${++seq}`;
-  const u = await one(
-    `INSERT INTO users (code, name, phone, password_hash, sponsor_id, preferred_leg, plan_id)
-     VALUES ($1,$1,$1,'x',$2,$3,(SELECT id FROM plans WHERE code='networker')) RETURNING id`,
-    [code, sp?.id ?? null, leg],
-  );
+  const u = {
+    id: await insert(
+      `INSERT INTO users (code, name, phone, password_hash, sponsor_id, preferred_leg, plan_id)
+       VALUES ($1,$1,$1,'x',$2,$3,(SELECT id FROM plans WHERE code='networker'))`,
+      [code, sp?.id ?? null, leg],
+    ),
+  };
   await tx((c) => activate(c, { userId: u!.id, method: "admin", actorId: 1 }));
   return code;
 }
@@ -53,7 +62,7 @@ test("100-member level-order tree matches the reference: 49 direct + 170 indirec
     codes.push(await join_(parent, k % 2 === 0 ? "L" : "R"));
   }
   const r = await q<{ kind: string; n: number; amt: number }>(
-    "SELECT kind, count(*)::int AS n, sum(amount) AS amt FROM pairs GROUP BY kind ORDER BY kind",
+    "SELECT kind, count(*) AS n, sum(amount) AS amt FROM pairs GROUP BY kind ORDER BY kind",
   );
   const direct = r.find((x) => x.kind === "direct")!;
   const indirect = r.find((x) => x.kind === "indirect")!;
@@ -61,7 +70,7 @@ test("100-member level-order tree matches the reference: 49 direct + 170 indirec
   assert.equal(indirect.n, 170);
   assert.equal(direct.amt + indirect.amt, 53600);
   // every placement is the sponsor's direct slot: tree has 100 nodes, max depth 6 (7 levels)
-  const d = await one("SELECT max(depth) AS d, count(*)::int AS n FROM users WHERE status='active' AND role='member'");
+  const d = await one("SELECT max(depth) AS d, count(*) AS n FROM users WHERE status='active' AND role='member'");
   assert.equal(d!.n, 100);
   assert.equal(d!.d, 6);
 });
@@ -121,7 +130,7 @@ test("midnight closing pays 20 pairs (Rs. 4,000) and flushes the rest; rank 1 re
   }
   const root = await user(ROOT);
   assert.equal(Number(root!.earning_balance), 400); // direct pair paid instantly
-  const pend = await one("SELECT count(*)::int AS n FROM pairs WHERE user_id = $1 AND status = 'pending'", [root!.id]);
+  const pend = await one("SELECT count(*) AS n FROM pairs WHERE user_id = $1 AND status = 'pending'", [root!.id]);
   assert.equal(pend!.n, 35);
 
   const day = await todayIn(pool(), "Asia/Karachi");
@@ -151,7 +160,7 @@ test("instant credit mode applies the cap live", async () => {
   const root = await user(ROOT);
   // 1 direct (400) + 3 paid indirect (600); 2 flushed
   assert.equal(Number(root!.earning_balance), 1000);
-  const f = await one("SELECT count(*)::int AS n FROM pairs WHERE status='flushed'");
+  const f = await one("SELECT count(*) AS n FROM pairs WHERE status='flushed'");
   assert.equal(f!.n, 2);
 });
 

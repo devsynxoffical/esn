@@ -43,3 +43,14 @@ export const TX_LABEL: Record<string, string> = {
   admin_fund: "Fund from company",
   admin_adjust: "Admin adjustment",
 };
+
+/** Parse a JSON text column (returns null when empty or invalid). */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function json(v: unknown): any {
+  if (typeof v !== "string") return v ?? null;
+  try {
+    return JSON.parse(v);
+  } catch {
+    return null;
+  }
+}

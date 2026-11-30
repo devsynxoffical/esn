@@ -1,7 +1,6 @@
 /** Wallet, E-Pin, withdrawal, reward, order and manager operations. */
-import type { PoolClient } from "pg";
 import { randomInt } from "node:crypto";
-import { q, one, fail, type Db } from "./db";
+import { q, one, fail, insert, type Db, type Tx } from "./db";
 import { getSettings } from "./settings";
 import { credit, companyLedger, audit, r2 } from "./engine";
 
@@ -17,7 +16,7 @@ export async function newPinCode(db: Db): Promise<string> {
 
 export const formatPin = (code: string) => code.replace(/(\d{4})(?=\d)/g, "$1-");
 
-export async function generatePins(c: PoolClient, opts: { planId: number; count: number; ownerId: number | null; actorId: number }) {
+export async function generatePins(c: Tx, opts: { planId: number; count: number; ownerId: number | null; actorId: number }) {
   if (opts.count < 1 || opts.count > 1000) fail("You can generate 1 to 1000 E-Pins at a time.");
   const plan = await one("SELECT id, name FROM plans WHERE id = $1", [opts.planId], c);
   if (!plan) fail("Choose a plan.");
@@ -37,7 +36,7 @@ export async function generatePins(c: PoolClient, opts: { planId: number; count:
 }
 
 /** Member buys an E-Pin with their E-Pin wallet balance. */
-export async function pinFromWallet(c: PoolClient, userId: number, planId: number, count: number) {
+export async function pinFromWallet(c: Tx, userId: number, planId: number, count: number) {
   if (count < 1 || count > 50) fail("You can create 1 to 50 E-Pins at a time.");
   const plan = await one("SELECT * FROM plans WHERE id = $1 AND active", [planId], c);
   if (!plan) fail("Plan not available.");
@@ -55,7 +54,7 @@ export async function pinFromWallet(c: PoolClient, userId: number, planId: numbe
   return codes;
 }
 
-export async function transferPin(c: PoolClient, fromId: number | null, pinId: number, toCode: string, actorId: number) {
+export async function transferPin(c: Tx, fromId: number | null, pinId: number, toCode: string, actorId: number) {
   const to = await one("SELECT id, code FROM users WHERE upper(code) = upper($1)", [toCode.trim()], c);
   if (!to) fail("Receiver ID not found.");
   const pin = await one("SELECT * FROM epins WHERE id = $1 FOR UPDATE", [pinId], c);
@@ -66,7 +65,7 @@ export async function transferPin(c: PoolClient, fromId: number | null, pinId: n
   return to!.code as string;
 }
 
-export async function earningToEpin(c: PoolClient, userId: number, amount: number) {
+export async function earningToEpin(c: Tx, userId: number, amount: number) {
   const s = await getSettings(c);
   if (!s.allow_earning_to_epin) fail("Conversion is disabled by admin.");
   amount = r2(amount);
@@ -78,7 +77,7 @@ export async function earningToEpin(c: PoolClient, userId: number, amount: numbe
 }
 
 export async function requestWithdrawal(
-  c: PoolClient,
+  c: Tx,
   userId: number,
   input: { amount: number; method: string; title: string; account: string; bank?: string },
 ) {
@@ -106,9 +105,10 @@ export async function requestWithdrawal(
   const pct = Number(s.withdrawal_fee_percent);
   const fee = r2((amount * pct) / 100);
   const net = r2(amount - fee);
-  const w = await one(
+  const w = { id: 0 };
+  w.id = await insert(
     `INSERT INTO withdrawals (user_id, amount, fee_percent, fee, net, method, account_title, account_number, bank_name)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
     [userId, amount, pct, fee, net, input.method, input.title.trim(), account, input.bank?.trim() || null],
     c,
   );
@@ -124,7 +124,7 @@ export async function requestWithdrawal(
   return { id: w!.id as number, fee, net };
 }
 
-export async function processWithdrawal(c: PoolClient, id: number, action: "paid" | "rejected", note: string, actorId: number) {
+export async function processWithdrawal(c: Tx, id: number, action: "paid" | "rejected", note: string, actorId: number) {
   const w = await one("SELECT * FROM withdrawals WHERE id = $1 FOR UPDATE", [id], c);
   if (!w) fail("Withdrawal not found.");
   if (w!.status !== "pending") fail("Already processed.");
@@ -145,7 +145,7 @@ export async function processWithdrawal(c: PoolClient, id: number, action: "paid
   await audit(c, actorId, `withdrawal.${action}`, { id, amount: w!.amount });
 }
 
-export async function chooseReward(c: PoolClient, userId: number, achId: number, choice: "cash" | "gift") {
+export async function chooseReward(c: Tx, userId: number, achId: number, choice: "cash" | "gift") {
   const a = await one("SELECT * FROM rank_achievements WHERE id = $1 AND user_id = $2 FOR UPDATE", [achId, userId], c);
   if (!a) fail("Reward not found.");
   if (a!.status !== "choose") fail("Reward already chosen.");
@@ -163,7 +163,7 @@ export async function chooseReward(c: PoolClient, userId: number, achId: number,
 }
 
 /** When a distributor-product order is delivered, split revenue. */
-export async function settleStoreOrder(c: PoolClient, orderId: number) {
+export async function settleStoreOrder(c: Tx, orderId: number) {
   const s = await getSettings(c);
   const o = await one("SELECT * FROM orders WHERE id = $1 FOR UPDATE", [orderId], c);
   if (!o || o.kind !== "store" || o.settled || o.status !== "delivered") return;
@@ -186,7 +186,7 @@ export const managerWhere = `u.status = 'active' AND (u.manager_override OR p.is
 export const distributorWhere = `(u.distributor_override OR p.is_distributor OR EXISTS (
   SELECT 1 FROM ranks r WHERE r.unlocks_distributor AND r.active AND r.level <= u.rank_level))`;
 
-export async function runManagerPayout(c: PoolClient, kind: "salary" | "pool", month: string, actorId: number) {
+export async function runManagerPayout(c: Tx, kind: "salary" | "pool", month: string, actorId: number) {
   if (!/^\d{4}-\d{2}$/.test(month)) fail("Month must look like 2026-11.");
   const done = await one("SELECT 1 FROM manager_runs WHERE kind = $1 AND month = $2", [kind, month], c);
   if (done) fail(`${kind === "salary" ? "Salary" : "Pool"} for ${month} was already paid.`);
@@ -207,7 +207,7 @@ export async function runManagerPayout(c: PoolClient, kind: "salary" | "pool", m
   } else {
     const s = await getSettings(c);
     const col = await one<{ amt: number }>(
-      `SELECT coalesce(sum(amount),0) AS amt FROM activations WHERE to_char(day, 'YYYY-MM') = $1`,
+      `SELECT coalesce(sum(amount),0) AS amt FROM activations WHERE DATE_FORMAT(day, '%Y-%m') = $1`,
       [month],
       c,
     );

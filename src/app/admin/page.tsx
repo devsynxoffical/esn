@@ -2,12 +2,18 @@ import Link from "next/link";
 import { requireAdmin } from "@/lib/auth";
 import { q, one, pool } from "@/lib/db";
 import { getSettings } from "@/lib/settings";
-import { todayIn } from "@/lib/engine";
-import { money, num, dt } from "@/lib/fmt";
+import { todayIn, addDays, tzOffset } from "@/lib/engine";
+import { money, num, dt, json } from "@/lib/fmt";
 import { Card, Stat, Flash, Table, Badge, Empty, Bars, Progress, Row } from "@/components/ui";
 import { quickRulesAction, withdrawalAction } from "@/app/actions/admin";
 
 const EARN = "('direct_pair','pair_bonus','direct_referral','rank_reward','salary','pool_share')";
+
+/** One bar per day (label = day of month), 0 when there is no data. */
+function byDay(days: string[], rows: { day: string; value: number }[]) {
+  const map = new Map(rows.map((r) => [r.day, Number(r.value)]));
+  return days.map((d) => ({ label: d.slice(8, 10), value: map.get(d) ?? 0 }));
+}
 
 function RuleInput({ label, name, value, unit, step = "1" }: { label: string; name: string; value: number; unit: string; step?: string }) {
   return (
@@ -44,51 +50,50 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
   const cur = s.currency;
   const m = (n: number) => money(n, cur);
   const day = await todayIn(pool(), s.closing_timezone);
+  const from = addDays(day, -13);
+  const dayStart = new Date(`${day}T00:00:00${tzOffset(s.closing_timezone)}`);
+  const last14 = Array.from({ length: 14 }, (_, i) => addDays(from, i));
 
   const [mem, f, cl, w, today, growth, pairDays, members, payouts, pins, plan, orders, gifts, admins, logs, risk] = await Promise.all([
-    one(`SELECT count(*)::int AS total,
-           count(*) FILTER (WHERE status='active')::int AS active,
-           count(*) FILTER (WHERE status='inactive')::int AS inactive,
-           count(*) FILTER (WHERE status='blocked')::int AS blocked,
+    one(`SELECT count(*) AS total,
+           count(CASE WHEN status='active' THEN 1 END) AS active,
+           count(CASE WHEN status='inactive' THEN 1 END) AS inactive,
+           count(CASE WHEN status='blocked' THEN 1 END) AS blocked,
            coalesce(sum(earning_balance),0) AS liab
          FROM users WHERE role='member' AND NOT is_company`),
     one(`SELECT
-           coalesce(sum(amount) FILTER (WHERE type='direct_pair'),0) AS direct,
-           coalesce(sum(amount) FILTER (WHERE type='pair_bonus'),0) AS indirect,
-           coalesce(sum(amount) FILTER (WHERE type IN ${EARN}),0) AS total,
-           coalesce(sum(amount) FILTER (WHERE type='admin_fund'),0) AS funds
+           coalesce(sum(CASE WHEN type='direct_pair' THEN amount END),0) AS direct,
+           coalesce(sum(CASE WHEN type='pair_bonus' THEN amount END),0) AS indirect,
+           coalesce(sum(CASE WHEN type IN ${EARN} THEN amount END),0) AS total,
+           coalesce(sum(CASE WHEN type='admin_fund' THEN amount END),0) AS funds
          FROM transactions`),
     one(`SELECT
-           coalesce(sum(amount) FILTER (WHERE kind='flush'),0) AS flush,
-           coalesce(sum(amount) FILTER (WHERE kind='withdrawal_fee'),0) AS wfee,
-           coalesce(sum(amount) FILTER (WHERE kind IN ('platform_fee','conversion_fee')),0) AS ofee
+           coalesce(sum(CASE WHEN kind='flush' THEN amount END),0) AS flush,
+           coalesce(sum(CASE WHEN kind='withdrawal_fee' THEN amount END),0) AS wfee,
+           coalesce(sum(CASE WHEN kind IN ('platform_fee','conversion_fee') THEN amount END),0) AS ofee
          FROM company_ledger`),
-    one(`SELECT count(*) FILTER (WHERE status='pending')::int AS n, coalesce(sum(net) FILTER (WHERE status='pending'),0) AS net,
-           coalesce(sum(net) FILTER (WHERE status='paid'),0) AS paid FROM withdrawals`),
+    one(`SELECT count(CASE WHEN status='pending' THEN 1 END) AS n, coalesce(sum(CASE WHEN status='pending' THEN net END),0) AS net,
+           coalesce(sum(CASE WHEN status='paid' THEN net END),0) AS paid FROM withdrawals`),
     one(
-      `SELECT (SELECT count(*)::int FROM activations WHERE day=$1 AND method <> 'company') AS joins,
-              (SELECT count(*)::int FROM users WHERE role='member' AND created_at >= $1::date) AS regs`,
-      [day],
+      `SELECT (SELECT count(*) FROM activations WHERE day=$1 AND method <> 'company') AS joins,
+              (SELECT count(*) FROM users WHERE role='member' AND created_at >= $2) AS regs`,
+      [day, dayStart],
     ),
-    q<{ label: string; value: number }>(
-      `SELECT to_char(d, 'DD') AS label,
-         (SELECT count(*)::int FROM activations a WHERE a.day = d::date AND a.method <> 'company') AS value
-       FROM generate_series($1::date - 13, $1::date, '1 day') d`,
-      [day],
-    ),
-    q<{ label: string; value: number }>(
-      `SELECT to_char(d, 'DD') AS label,
-         (SELECT coalesce(sum(p.paid_amount),0)::float FROM pairs p WHERE p.day = d::date AND p.status = 'paid') AS value
-       FROM generate_series($1::date - 13, $1::date, '1 day') d`,
-      [day],
-    ),
+    q<{ day: string; value: number }>(
+      `SELECT day, count(*) AS value FROM activations WHERE day BETWEEN $1 AND $2 AND method <> 'company' GROUP BY day`,
+      [from, day],
+    ).then((rows) => byDay(last14, rows)),
+    q<{ day: string; value: number }>(
+      `SELECT day, coalesce(sum(paid_amount),0) AS value FROM pairs WHERE day BETWEEN $1 AND $2 AND status = 'paid' GROUP BY day`,
+      [from, day],
+    ).then((rows) => byDay(last14, rows)),
     q(`SELECT u.code, u.name, u.status, u.left_count, u.right_count, u.total_earned, u.rank_level, p.name AS plan,
-              (SELECT r.name FROM ranks r WHERE r.level <= u.rank_level AND r.active ORDER BY r.level DESC LIMIT 1) AS rank
+              (SELECT r.name FROM ranks r WHERE r.level <= u.rank_level AND r.active ORDER BY r.level DESC LIMIT 1) AS rank_name
        FROM users u LEFT JOIN plans p ON p.id = u.plan_id
        WHERE u.role = 'member' AND NOT u.is_company ORDER BY u.total_earned DESC, u.id DESC LIMIT 7`),
     q(`SELECT w.*, u.name, u.code FROM withdrawals w JOIN users u ON u.id = w.user_id WHERE w.status = 'pending' ORDER BY w.id LIMIT 4`),
-    one(`SELECT count(*)::int AS total, count(*) FILTER (WHERE status='used')::int AS used,
-           count(*) FILTER (WHERE status='unused')::int AS unused FROM epins`),
+    one(`SELECT count(*) AS total, count(CASE WHEN status='used' THEN 1 END) AS used,
+           count(CASE WHEN status='unused' THEN 1 END) AS unused FROM epins`),
     one("SELECT * FROM plans WHERE active ORDER BY sort, id LIMIT 1"),
     q(`SELECT o.*, u.code FROM orders o LEFT JOIN users u ON u.id = o.user_id WHERE o.status IN ('pending','dispatched')
        ORDER BY o.id LIMIT 4`),
@@ -98,13 +103,13 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
        WHERE a.action NOT IN ('member.register') ORDER BY a.id DESC LIMIT 5`),
     one(
       `SELECT
-         (SELECT count(*)::int FROM withdrawals WHERE status='pending' AND created_at < now() - interval '3 days') AS old_wd,
-         (SELECT count(DISTINCT user_id)::int FROM pairs WHERE day = $1 AND status = 'flushed') AS flushed_today,
-         (SELECT count(*)::int FROM users WHERE status='blocked' AND role='member') AS blocked`,
+         (SELECT count(*) FROM withdrawals WHERE status='pending' AND created_at < now() - INTERVAL 3 DAY) AS old_wd,
+         (SELECT count(DISTINCT user_id) FROM pairs WHERE day = $1 AND status = 'flushed') AS flushed_today,
+         (SELECT count(*) FROM users WHERE status='blocked' AND role='member') AS blocked`,
       [day],
     ),
   ]);
-  const sales = await one(`SELECT coalesce(sum(amount),0) AS total, coalesce(sum(amount) FILTER (WHERE cash_in),0) AS cash FROM activations`);
+  const sales = await one(`SELECT coalesce(sum(amount),0) AS total, coalesce(sum(CASE WHEN cash_in THEN amount END),0) AS cash FROM activations`);
 
   const deposits = sales!.cash + f!.funds;
   const net = sales!.total - f!.total + cl!.wfee + cl!.ofee;
@@ -156,7 +161,7 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
                       </Link>
                     </td>
                     <td className="max-w-[130px] truncate">{u.name}</td>
-                    <td className="text-mute">{u.rank ?? "Starter"}</td>
+                    <td className="text-mute">{u.rank_name ?? "Starter"}</td>
                     <td className="num whitespace-nowrap">
                       {u.left_count} / {u.right_count}
                     </td>
@@ -332,7 +337,7 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
             <div key={i} className="flex items-center justify-between gap-3 border-b border-line py-2.5 text-[13px] last:border-0">
               <span className="truncate text-mute">
                 {l.action.replace(/[._]/g, " ")}
-                {l.details?.code ? ` · ${l.details.code}` : ""}
+                {json(l.details)?.code ? ` · ${json(l.details).code}` : ""}
               </span>
               <span className="num shrink-0 text-[12px] text-mute">{dt(l.created_at).split(", ").pop()}</span>
             </div>

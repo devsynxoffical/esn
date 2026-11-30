@@ -20,9 +20,9 @@ export default async function MemberLayout({ children }: { children: React.React
   const s = await getSettings();
   const flags = await one(
     `SELECT ${distributorWhere} AS dist, (${managerWhere}) AS mgr,
-       (SELECT count(*)::int FROM rank_achievements WHERE user_id = u.id AND status = 'choose') AS rewards,
-       (SELECT count(*)::int FROM users x WHERE x.sponsor_id = u.id AND x.status = 'inactive') AS waiting,
-       (SELECT count(*)::int FROM announcements WHERE active AND created_at > now() - interval '7 days') AS news
+       (SELECT count(*) FROM rank_achievements WHERE user_id = u.id AND status = 'choose') AS rewards,
+       (SELECT count(*) FROM users x WHERE x.sponsor_id = u.id AND x.status = 'inactive') AS waiting,
+       (SELECT count(*) FROM announcements WHERE active AND created_at > now() - INTERVAL 7 DAY) AS news
      FROM users u LEFT JOIN plans p ON p.id = u.plan_id WHERE u.id = $1`,
     [me.id],
   );

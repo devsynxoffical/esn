@@ -31,7 +31,7 @@ export default async function Wallet({
   const pairs =
     wallet === "pairs"
       ? await q(
-          `SELECT day, kind, status, count(*)::int AS n, sum(amount) AS gross, sum(paid_amount) AS paid
+          `SELECT day, kind, status, count(*) AS n, sum(amount) AS gross, sum(paid_amount) AS paid
            FROM pairs WHERE user_id = $1 GROUP BY day, kind, status ORDER BY day DESC, kind LIMIT $2 OFFSET $3`,
           [me.id, PER + 1, (page - 1) * PER],
         )

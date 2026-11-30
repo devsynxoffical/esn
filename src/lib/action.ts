@@ -25,8 +25,8 @@ export async function handle(back: string, fn: () => Promise<string | void>, nex
     unstable_rethrow(e);
     let text = "Something went wrong. Please try again.";
     if (e instanceof UserError) text = e.message;
-    else if (e && typeof e === "object" && "code" in e && (e as { code: string }).code === "23505")
-      text = "This record already exists (duplicate).";
+    else if (e && typeof e === "object" && "code" in e && (e as { code: string }).code === "ER_DUP_ENTRY")
+      text = "This record already exists (duplicate). Use a different name, code or number.";
     else console.error(e);
     redirect(withMsg(back, "err", text));
   }

@@ -34,62 +34,56 @@ The engine is checked by automated tests, including the 100-member reference tre
 
 ## Tech
 
-Next.js 16 (App Router, server actions) · PostgreSQL 14+ · TypeScript · Tailwind CSS 4. No other services needed.
+Next.js 16 (App Router, server actions) · MySQL 8+ or MariaDB 10.3+ · TypeScript · Tailwind CSS 4. No other services needed.
 
 ## Run locally
 
 ```bash
 npm install
-cp .env.example .env.local     # set DATABASE_URL, CRON_SECRET, ADMIN_PHONE, ADMIN_PASSWORD
+cp .env.example .env.local     # set DB_HOST, DB_NAME, DB_USER, DB_PASSWORD, CRON_SECRET, ADMIN_PHONE, ADMIN_PASSWORD
 npm run db:setup               # creates tables + default plans/ranks/products + admin + company top ID
 npm run dev                    # http://localhost:3100
-npm test                       # commission engine tests (uses TEST_DATABASE_URL, default .../esn_test)
+npm test                       # engine tests (TEST_DATABASE_URL, default mysql://esn:esn@localhost:3306/esn_test)
 ```
 
-Login at `/login` with `ADMIN_PHONE` / `ADMIN_PASSWORD` → you land on `/admin`. **Change the admin password** in
-Admin → Admins & Password.
+Login at `/login` with Member ID `ADMIN` (or `ADMIN_PHONE`) and `ADMIN_PASSWORD` → you land on `/admin`.
+**Change the admin password** in Admin → Admins & Password.
 
-## Deploy on Vercel
+## Deploy on cPanel (Setup Node.js App)
 
-1. **Database**: in your Vercel project open **Storage → Create / Connect Database → Neon (Postgres)** and connect it
-   to the project. This adds `DATABASE_URL` automatically. (Any PostgreSQL works: paste its connection string with
-   `?sslmode=require` as `DATABASE_URL`.)
-2. **Environment variables** (Project → Settings → Environment Variables, for Production and Preview):
-   - `ADMIN_PHONE`: your admin login mobile, e.g. `03001234567`
-   - `ADMIN_PASSWORD`: a strong password (8+ characters)
-   - `CRON_SECRET`: a long random string (Vercel Cron sends it automatically)
-3. **Redeploy** (Deployments → ⋯ → Redeploy). On the first visit the app creates all tables, the default plans, ranks,
-   products, the admin login and the company top ID by itself: no commands to run.
-4. **Domain**: Project → Settings → Domains → add `elitesalesnetwork.com` and set the DNS records Vercel shows. SSL is
-   automatic.
-5. **Midnight closing** runs from `vercel.json` (Vercel Cron, 19:00 UTC = 12:00 AM Pakistan time). If a run is
-   missed, the next dashboard visit closes the day automatically.
-6. **Uploads**: Vercel has no permanent disk, so file uploads (product images, PDFs, logos) are disabled there: paste
-   image / PDF / YouTube links instead. For uploads, host on a VPS (below).
+```bash
+npm run package:cpanel         # builds and creates dist/esn-cpanel.zip
+```
 
-## Deploy on a VPS (Ubuntu) for elitesalesnetwork.com
+Upload `dist/esn-cpanel.zip` to the cPanel home folder (not public_html), extract it, copy `.env.example` to `.env`
+and fill in the MySQL details, then create a Node.js app with application root `esn-cpanel` and startup file
+`app.js` (Node 20+). Do not run "NPM Install": everything needed is inside `esn-cpanel/standalone`. Tables and the
+admin are created automatically on the first visit. Full steps, the midnight cron job and updating:
+[`deploy/cpanel/README.txt`](deploy/cpanel/README.txt).
 
-1. Install Node 20+, PostgreSQL, Nginx, Certbot.
-2. Create the database and user, clone this repo, create `.env.local`:
+## Deploy on a VPS (Ubuntu)
+
+1. Install Node 20+, MySQL 8 (or MariaDB), Nginx, Certbot.
+2. Create the database (utf8mb4) and user, clone this repo, create `.env.local`:
    ```
-   DATABASE_URL=postgres://esn:STRONG_PASSWORD@localhost:5432/esn
+   DB_HOST=localhost
+   DB_NAME=esn
+   DB_USER=esn
+   DB_PASSWORD=STRONG_PASSWORD
    CRON_SECRET=a-long-random-string
    ADMIN_PHONE=03XXXXXXXXX
    ADMIN_PASSWORD=a-strong-password
    UPLOAD_DIR=/var/esn/uploads
    ```
 3. `npm ci && npm run db:setup && npm run build`
-4. Run with a process manager: `pm2 start "npm start -- -p 3000" --name esn`
+4. Run with a process manager: `pm2 start "node .next/standalone/server.js" --name esn` (copy `.next/static` and
+   `public` into `.next/standalone` first, or use `npm run package:cpanel` and run `node dist/esn-cpanel/app.js`).
 5. Nginx reverse proxy `elitesalesnetwork.com` → `127.0.0.1:3000` (set `client_max_body_size 50m;`), then
    `certbot --nginx -d elitesalesnetwork.com -d www.elitesalesnetwork.com` for SSL.
-6. **Midnight closing cron** (server time zone independent; the app uses Asia/Karachi):
-   ```
-   CRON_TZ=Asia/Karachi
-   0 0 * * * cd /path/to/esn && npm run closing >> /var/log/esn-closing.log 2>&1
-   ```
-   or call `GET https://elitesalesnetwork.com/api/cron/closing` with header `Authorization: Bearer <CRON_SECRET>`.
+6. **Midnight closing cron**: call `GET https://elitesalesnetwork.com/api/cron/closing` with header
+   `Authorization: Bearer <CRON_SECRET>` daily at 00:00 Pakistan time, or `npm run closing`.
    As a backup, any missed day is closed automatically the next time an admin or member opens their dashboard.
-7. Daily database backup, e.g. `0 3 * * * pg_dump esn | gzip > /backups/esn-$(date +\%F).sql.gz` and copy off-site.
+7. Daily database backup, e.g. `0 3 * * * mysqldump esn | gzip > /backups/esn-$(date +\%F).sql.gz` and copy off-site.
 
 ## How money flows
 

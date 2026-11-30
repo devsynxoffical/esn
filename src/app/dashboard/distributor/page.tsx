@@ -18,7 +18,7 @@ export default async function Distributor({ searchParams }: { searchParams: Prom
     q("SELECT * FROM products WHERE vendor_id = $1 AND active ORDER BY id DESC", [me.id]),
     q("SELECT * FROM orders WHERE vendor_id = $1 ORDER BY id DESC LIMIT 50", [me.id]),
     one(
-      `SELECT count(*)::int AS n, coalesce(sum(amount) FILTER (WHERE status='delivered'),0) AS sales,
+      `SELECT count(*) AS n, coalesce(sum(CASE WHEN status='delivered' THEN amount END),0) AS sales,
               coalesce(sum(vendor_profit),0) AS profit FROM orders WHERE vendor_id = $1`,
       [me.id],
     ),

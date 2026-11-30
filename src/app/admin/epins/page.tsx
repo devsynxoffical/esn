@@ -23,13 +23,13 @@ export default async function Epins({
   const term = (sp.q || "").trim().replace(/-/g, "");
   const [plans, counts, pins] = await Promise.all([
     q("SELECT id, name, price FROM plans WHERE active ORDER BY sort, id"),
-    one(`SELECT count(*)::int AS total, count(*) FILTER (WHERE status='unused')::int AS unused,
-           count(*) FILTER (WHERE status='used')::int AS used, count(*) FILTER (WHERE status='revoked')::int AS revoked FROM epins`),
+    one(`SELECT count(*) AS total, count(CASE WHEN status='unused' THEN 1 END) AS unused,
+           count(CASE WHEN status='used' THEN 1 END) AS used, count(CASE WHEN status='revoked' THEN 1 END) AS revoked FROM epins`),
     q(
       `SELECT e.*, p.name AS plan, o.code AS owner_code, u.code AS used_code FROM epins e
        JOIN plans p ON p.id = e.plan_id LEFT JOIN users o ON o.id = e.owner_id LEFT JOIN users u ON u.id = e.used_by
        WHERE ($1 = '' OR e.status = $1) AND ($2 = '' OR e.batch = $2)
-         AND ($3 = '' OR e.code LIKE '%' || $3 || '%' OR o.code ILIKE $3 OR u.code ILIKE $3)
+         AND ($3 = '' OR e.code LIKE CONCAT('%', $3, '%') OR o.code LIKE $3 OR u.code LIKE $3)
        ORDER BY e.id DESC LIMIT $4 OFFSET $5`,
       [status, batch, term, PER + 1, (page - 1) * PER],
     ),

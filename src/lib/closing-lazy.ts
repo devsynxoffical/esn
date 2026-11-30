@@ -1,7 +1,7 @@
 import "server-only";
 import { one, tx } from "./db";
 import { getSettings } from "./settings";
-import { runDueClosings } from "./engine";
+import { runDueClosings, dayIn, addDays } from "./engine";
 
 let lastCheck = 0;
 
@@ -14,13 +14,13 @@ export async function maybeRunClosings() {
   lastCheck = Date.now();
   try {
     const s = await getSettings();
+    const today = dayIn(s.closing_timezone);
     const due = await one(
-      `SELECT 1 AS due WHERE EXISTS (
-         SELECT 1 FROM pairs WHERE status = 'pending' AND day < (now() AT TIME ZONE $1)::date
-       ) OR NOT EXISTS (SELECT 1 FROM closings WHERE day = (now() AT TIME ZONE $1)::date - 1)`,
-      [s.closing_timezone],
+      `SELECT (EXISTS (SELECT 1 FROM pairs WHERE status = 'pending' AND day < $1)
+           OR NOT EXISTS (SELECT 1 FROM closings WHERE day = $2)) AS due`,
+      [today, addDays(today, -1)],
     );
-    if (due) await runDueClosings(tx);
+    if (due && Number(due.due)) await runDueClosings(tx);
   } catch (e) {
     console.error("auto-closing failed", e);
   }

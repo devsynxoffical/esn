@@ -1,7 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { one, fail, tx, pool } from "@/lib/db";
+import { one, fail, tx, pool, insert } from "@/lib/db";
 import { getSettings } from "@/lib/settings";
 import { hashPassword, verifyPassword } from "@/lib/password";
 import { createSession, destroySession, tooManyAttempts, recordAttempt } from "@/lib/auth";
@@ -60,9 +60,10 @@ export async function registerAction(fd: FormData) {
 
       const u = await tx(async (c) => {
         const code = await nextMemberCode(c);
-        const row = await one(
+        const row = { id: 0, code };
+        row.id = await insert(
           `INSERT INTO users (code, name, phone, email, cnic, city, address, password_hash, sponsor_id, preferred_leg, plan_id, product_id)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id, code`,
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
           [
             code, name, phone, email, cnic || null, city || null, address || null, hashPassword(password),
             sponsorId, leg, plan!.id, product!.id,
@@ -129,9 +130,10 @@ export async function placeOrderAction(fd: FormData) {
     const address = str(fd, "address");
     if (name.length < 3 || !isPhone(phone) || address.length < 5 || !city)
       fail("Enter name, a valid mobile number, city and full address.");
-    const o = await one(
+    const o = { id: 0 };
+    o.id = await insert(
       `INSERT INTO orders (kind, product_id, product_name, vendor_id, qty, amount, customer_name, phone, address, city)
-       VALUES ('store',$1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
+       VALUES ('store',$1,$2,$3,$4,$5,$6,$7,$8,$9)`,
       [p!.id, p!.name, p!.vendor_id, qty, p!.price * qty, name, phone, address, city],
     );
     return `Order #${o!.id} placed! Cash on delivery. Our team will call you to confirm.`;

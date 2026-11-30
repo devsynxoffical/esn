@@ -52,6 +52,10 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   }
 
   const day = await todayIn(pool(), s.closing_timezone);
+  // Monday 00:00 UTC of the week 7 weeks before this one (8 weekly bars)
+  const weeksStart = new Date();
+  weeksStart.setUTCHours(0, 0, 0, 0);
+  weeksStart.setUTCDate(weeksStart.getUTCDate() - ((weeksStart.getUTCDay() + 6) % 7) - 7 * 7);
   const [u, ranks, today, recent, ann, sums, weekly, leaders, nodes, order, directs] = await Promise.all([
     one(
       `SELECT u.*, p.daily_cap_pairs, p.daily_cap_amount, p.price AS plan_price, p.direct_pair_bonus
@@ -60,37 +64,38 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     ),
     q("SELECT * FROM ranks WHERE active ORDER BY level"),
     one<{ n: number; amt: number }>(
-      `SELECT count(*)::int AS n, coalesce(sum(amount),0) AS amt FROM pairs WHERE user_id = $1 AND day = $2 AND kind = 'indirect'`,
+      `SELECT count(*) AS n, coalesce(sum(amount),0) AS amt FROM pairs WHERE user_id = $1 AND day = $2 AND kind = 'indirect'`,
       [me.id, day],
     ),
     q("SELECT * FROM transactions WHERE user_id = $1 ORDER BY id DESC LIMIT 6", [me.id]),
     q("SELECT * FROM announcements WHERE active ORDER BY id DESC LIMIT 4"),
     one(
       `SELECT
-         coalesce(sum(amount) FILTER (WHERE type = 'pair_bonus'),0) AS pair,
-         coalesce(sum(amount) FILTER (WHERE type = 'direct_pair'),0) AS direct,
-         coalesce(sum(amount) FILTER (WHERE type = 'rank_reward'),0) AS rank,
-         coalesce(sum(amount) FILTER (WHERE type IN ('direct_referral','salary','pool_share','vendor_sale')),0) AS other,
-         coalesce(sum(amount) FILTER (WHERE type IN ${EARN} AND created_at > now() - interval '7 days'),0) AS week
+         coalesce(sum(CASE WHEN type = 'pair_bonus' THEN amount END),0) AS pair,
+         coalesce(sum(CASE WHEN type = 'direct_pair' THEN amount END),0) AS direct,
+         coalesce(sum(CASE WHEN type = 'rank_reward' THEN amount END),0) AS rank_sum,
+         coalesce(sum(CASE WHEN type IN ('direct_referral','salary','pool_share','vendor_sale') THEN amount END),0) AS other,
+         coalesce(sum(CASE WHEN type IN ${EARN} AND created_at > now() - INTERVAL 7 DAY THEN amount END),0) AS week
        FROM transactions WHERE user_id = $1`,
       [me.id],
     ),
-    q<{ label: string; value: number }>(
-      `SELECT 'W' || (8 - g.i) AS label, coalesce((
-          SELECT sum(t.amount) FROM transactions t WHERE t.user_id = $1 AND t.type IN ('pair_bonus','direct_pair')
-            AND t.created_at >= date_trunc('week', now()) - (g.i || ' weeks')::interval
-            AND t.created_at <  date_trunc('week', now()) - ((g.i - 1) || ' weeks')::interval), 0)::float AS value
-       FROM generate_series(7, 0, -1) AS g(i)`,
-      [me.id],
-    ),
+    q<{ w: number; value: number }>(
+      `SELECT FLOOR(TIMESTAMPDIFF(SECOND, $2, created_at) / 604800) AS w, sum(amount) AS value FROM transactions
+       WHERE user_id = $1 AND type IN ('pair_bonus','direct_pair') AND created_at >= $2
+       GROUP BY FLOOR(TIMESTAMPDIFF(SECOND, $2, created_at) / 604800)`,
+      [me.id, weeksStart],
+    ).then((rows) => {
+      const map = new Map(rows.map((r) => [Number(r.w), Number(r.value)]));
+      return Array.from({ length: 8 }, (_, i) => ({ label: `W${i + 1}`, value: map.get(i) ?? 0 }));
+    }),
     q(
       `SELECT u.name, u.code, sum(t.amount) AS total FROM transactions t JOIN users u ON u.id = t.user_id
-       WHERE t.type IN ${EARN} AND t.created_at >= date_trunc('month', now()) AND NOT u.is_company AND u.role = 'member'
-       GROUP BY u.id ORDER BY total DESC LIMIT 5`,
+       WHERE t.type IN ${EARN} AND t.created_at >= DATE_FORMAT(now(), '%Y-%m-01') AND NOT u.is_company AND u.role = 'member'
+       GROUP BY u.id, u.name, u.code ORDER BY total DESC LIMIT 5`,
     ),
     subtree(me.id, 4),
     one("SELECT status, tracking_id FROM orders WHERE user_id = $1 AND kind = 'package' ORDER BY id DESC LIMIT 1", [me.id]),
-    one<{ n: number }>("SELECT count(*)::int AS n FROM users WHERE sponsor_id = $1 AND status = 'active'", [me.id]),
+    one<{ n: number }>("SELECT count(*) AS n FROM users WHERE sponsor_id = $1 AND status = 'active'", [me.id]),
   ]);
   const cap = await effectiveCap(pool(), u!);
   const rp = rankProgress(u!, ranks, s);
@@ -171,7 +176,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
             data={[
               { label: "Pair bonus", value: sums!.pair },
               { label: "Direct bonus", value: sums!.direct },
-              { label: "Rank reward", value: sums!.rank },
+              { label: "Rank reward", value: sums!.rank_sum },
               { label: "Other income", value: sums!.other },
             ]}
           />

@@ -1,6 +1,5 @@
 /** Default data: plans, ranks, products, training, admin + company top ID. Idempotent. */
-import type { PoolClient } from "pg";
-import { q, one } from "./db";
+import { q, one, insert, type Tx } from "./db";
 import { hashPassword } from "./password";
 import { activate, nextMemberCode } from "./engine";
 
@@ -99,14 +98,14 @@ export const DEFAULT_TRAINING = [
 ];
 
 export async function seedDefaults(
-  c: PoolClient,
+  c: Tx,
   opts: { adminPhone: string; adminPassword: string; withCompanyRoot: boolean },
 ) {
   for (const p of DEFAULT_PLANS) {
     await q(
-      `INSERT INTO plans (code, name, description, price, direct_pair_bonus, indirect_pair_bonus, direct_referral_bonus,
+      `INSERT IGNORE INTO plans (code, name, description, price, direct_pair_bonus, indirect_pair_bonus, direct_referral_bonus,
          daily_cap_pairs, daily_cap_amount, monthly_salary, is_distributor, is_manager, sort)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) ON CONFLICT (code) DO NOTHING`,
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
       [
         p.code, p.name, p.description, p.price, p.direct_pair_bonus, p.indirect_pair_bonus, p.direct_referral_bonus,
         p.daily_cap_pairs, p.daily_cap_amount, p.monthly_salary, p.is_distributor, p.is_manager, p.sort,
@@ -123,8 +122,8 @@ export async function seedDefaults(
   }
   for (const p of DEFAULT_PRODUCTS) {
     await q(
-      `INSERT INTO products (slug, name, category, description, specs, price, image_url, is_package, sort)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT (slug) DO NOTHING`,
+      `INSERT IGNORE INTO products (slug, name, category, description, specs, price, image_url, is_package, sort)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
       [p.slug, p.name, p.category, p.description, p.specs, p.price, p.image_url, p.is_package, p.sort],
       c,
     );
@@ -155,9 +154,10 @@ export async function seedDefaults(
     if (!root) {
       const plan = await one("SELECT id FROM plans WHERE code = 'networker'", [], c);
       const code = await nextMemberCode(c);
-      const u = await one(
+      const u = { id: 0 };
+      u.id = await insert(
         `INSERT INTO users (code, name, phone, password_hash, is_company, plan_id)
-         VALUES ($1,'ESN Company',$2,$3,true,$4) RETURNING id`,
+         VALUES ($1,'ESN Company',$2,$3,true,$4)`,
         [code, "company-root", hashPassword(opts.adminPassword), plan!.id],
         c,
       );

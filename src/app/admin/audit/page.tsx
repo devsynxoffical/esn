@@ -12,7 +12,7 @@ export default async function Audit({ searchParams }: { searchParams: Promise<{ 
   const term = (sp.q || "").trim();
   const rows = await q(
     `SELECT a.*, u.code, u.name FROM audit_logs a LEFT JOIN users u ON u.id = a.actor_id
-     WHERE ($1 = '' OR a.action ILIKE '%' || $1 || '%' OR a.details::text ILIKE '%' || $1 || '%' OR u.code ILIKE $1)
+     WHERE ($1 = '' OR a.action LIKE CONCAT('%', $1, '%') OR a.details LIKE CONCAT('%', $1, '%') OR u.code LIKE $1)
      ORDER BY a.id DESC LIMIT $2 OFFSET $3`,
     [term, PER + 1, (page - 1) * PER],
   );
@@ -40,7 +40,7 @@ export default async function Audit({ searchParams }: { searchParams: Promise<{ 
                   <td className="whitespace-nowrap text-mute">{dt(r.created_at)}</td>
                   <td className="whitespace-nowrap">{r.name ? `${r.name} (${r.code})` : "System"}</td>
                   <td className="font-mono text-xs">{r.action}</td>
-                  <td className="max-w-[480px] break-all font-mono text-[11px] text-mute">{JSON.stringify(r.details)}</td>
+                  <td className="max-w-[480px] break-all font-mono text-[11px] text-mute">{String(r.details ?? "")}</td>
                 </tr>
               ))}
             </tbody>

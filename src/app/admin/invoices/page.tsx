@@ -15,7 +15,7 @@ export default async function Invoices({ searchParams }: { searchParams: Promise
   const term = (sp.q || "").trim();
   const rows = await q(
     `SELECT i.*, u.code, u.name FROM invoices i JOIN users u ON u.id = i.user_id
-     WHERE ($1 = '' OR i.number ILIKE '%' || $1 || '%' OR u.code ILIKE '%' || $1 || '%' OR u.name ILIKE '%' || $1 || '%')
+     WHERE ($1 = '' OR i.number LIKE CONCAT('%', $1, '%') OR u.code LIKE CONCAT('%', $1, '%') OR u.name LIKE CONCAT('%', $1, '%'))
      ORDER BY i.id DESC LIMIT $2 OFFSET $3`,
     [term, PER + 1, (page - 1) * PER],
   );

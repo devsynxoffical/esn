@@ -18,8 +18,8 @@ export default async function Manager() {
   const [rows, totals] = await Promise.all([
     q("SELECT * FROM transactions WHERE user_id = $1 AND type IN ('salary','pool_share') ORDER BY id DESC LIMIT 60", [me.id]),
     one(
-      `SELECT coalesce(sum(amount) FILTER (WHERE type='salary'),0) AS salary,
-              coalesce(sum(amount) FILTER (WHERE type='pool_share'),0) AS pool
+      `SELECT coalesce(sum(CASE WHEN type='salary' THEN amount END),0) AS salary,
+              coalesce(sum(CASE WHEN type='pool_share' THEN amount END),0) AS pool
        FROM transactions WHERE user_id = $1`,
       [me.id],
     ),

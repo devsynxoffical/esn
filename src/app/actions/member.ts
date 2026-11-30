@@ -122,7 +122,7 @@ export async function passwordAction(fd: FormData) {
     if (pw.length < 8) fail("New password must be at least 8 characters.");
     if (pw !== String(fd.get("confirm") ?? "")) fail("Passwords do not match.");
     await q("UPDATE users SET password_hash = $2 WHERE id = $1", [me.id, hashPassword(pw)]);
-    await q("DELETE FROM sessions WHERE user_id = $1 AND created_at < now() - interval '1 second'", [me.id]);
+    await q("DELETE FROM sessions WHERE user_id = $1 AND created_at < now() - INTERVAL 1 SECOND", [me.id]);
     await audit((await import("@/lib/db")).pool(), me.id, "member.password", {});
     return "Password changed.";
   });

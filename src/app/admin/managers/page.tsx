@@ -17,9 +17,9 @@ export default async function Managers({ searchParams }: { searchParams: Promise
   const lastMonth = `${prev.getFullYear()}-${String(prev.getMonth() + 1).padStart(2, "0")}`;
   const [managers, distributors, runs, col] = await Promise.all([
     q(`SELECT u.code, u.name, u.phone, p.name AS plan, p.monthly_salary FROM users u LEFT JOIN plans p ON p.id = u.plan_id WHERE ${managerWhere} ORDER BY u.id`),
-    one(`SELECT count(*)::int AS n FROM users u LEFT JOIN plans p ON p.id = u.plan_id WHERE u.status='active' AND ${distributorWhere}`),
+    one(`SELECT count(*) AS n FROM users u LEFT JOIN plans p ON p.id = u.plan_id WHERE u.status='active' AND ${distributorWhere}`),
     q("SELECT r.*, u.name AS by_name FROM manager_runs r LEFT JOIN users u ON u.id = r.created_by ORDER BY r.id DESC LIMIT 50"),
-    one(`SELECT coalesce(sum(amount),0) AS amt FROM activations WHERE to_char(day,'YYYY-MM') = $1`, [lastMonth]),
+    one(`SELECT coalesce(sum(amount),0) AS amt FROM activations WHERE DATE_FORMAT(day, '%Y-%m') = $1`, [lastMonth]),
   ]);
   const pool = (col!.amt * Number(s.manager_pool_percent)) / 100;
 

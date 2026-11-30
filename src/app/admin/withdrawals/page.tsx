@@ -25,8 +25,8 @@ export default async function Withdrawals({
        WHERE ($1 = 'all' OR w.status = $1) ORDER BY w.id ${status === "pending" ? "ASC" : "DESC"} LIMIT $2 OFFSET $3`,
       [status, PER + 1, (page - 1) * PER],
     ),
-    one(`SELECT count(*) FILTER (WHERE status='pending')::int AS n, coalesce(sum(amount) FILTER (WHERE status='pending'),0) AS gross,
-           coalesce(sum(fee) FILTER (WHERE status='pending'),0) AS fee, coalesce(sum(net) FILTER (WHERE status='pending'),0) AS net
+    one(`SELECT count(CASE WHEN status='pending' THEN 1 END) AS n, coalesce(sum(CASE WHEN status='pending' THEN amount END),0) AS gross,
+           coalesce(sum(CASE WHEN status='pending' THEN fee END),0) AS fee, coalesce(sum(CASE WHEN status='pending' THEN net END),0) AS net
          FROM withdrawals`),
   ]);
 

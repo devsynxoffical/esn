@@ -3,9 +3,8 @@
  * Creates a realistic network spread over the last 14 days so every screen has data.
  */
 import { randomInt } from "node:crypto";
-import type { PoolClient } from "pg";
-import { q, one, tx, pool, fail } from "./db";
-import { activate, runDueClosings, nextMemberCode, todayIn, audit } from "./engine";
+import { q, one, tx, pool, fail, insert, type Tx } from "./db";
+import { activate, runDueClosings, nextMemberCode, todayIn, tzOffset, audit } from "./engine";
 import { getSettings } from "./settings";
 import { hashPassword } from "./password";
 import { generatePins, requestWithdrawal, processWithdrawal, chooseReward } from "./ops";
@@ -23,7 +22,7 @@ const LAST = ["Khan", "Raza", "Ahmed", "Malik", "Butt", "Sheikh", "Qureshi", "Ch
 const CITIES = ["Lahore", "Karachi", "Islamabad", "Rawalpindi", "Faisalabad", "Multan", "Peshawar", "Sialkot", "Gujranwala", "Hyderabad"];
 const pick = <T,>(a: T[]) => a[randomInt(a.length)];
 
-async function maxIds(c: PoolClient) {
+async function maxIds(c: Tx) {
   return one<Record<string, number>>(
     `SELECT (SELECT coalesce(max(id),0) FROM transactions) AS tx, (SELECT coalesce(max(id),0) FROM pairs) AS pr,
             (SELECT coalesce(max(id),0) FROM orders) AS od, (SELECT coalesce(max(id),0) FROM invoices) AS iv,
@@ -35,7 +34,7 @@ async function maxIds(c: PoolClient) {
 }
 
 /** Move every row created after `before` to the simulated date `day` (YYYY-MM-DD) at time `ts`. */
-async function backdate(c: PoolClient, before: Record<string, number>, day: string, ts: string, userId: number) {
+async function backdate(c: Tx, before: Record<string, number>, day: string, ts: Date, userId: number) {
   await q("UPDATE transactions SET created_at = $2 WHERE id > $1", [before.tx, ts], c);
   await q("UPDATE pairs SET created_at = $2, day = $3 WHERE id > $1", [before.pr, ts, day], c);
   await q("UPDATE orders SET created_at = $2, updated_at = $2 WHERE id > $1", [before.od, ts], c);
@@ -43,7 +42,7 @@ async function backdate(c: PoolClient, before: Record<string, number>, day: stri
   await q("UPDATE activations SET created_at = $2, day = $3 WHERE id > $1", [before.ac, ts, day], c);
   await q("UPDATE company_ledger SET created_at = $2 WHERE id > $1", [before.cl, ts], c);
   await q("UPDATE rank_achievements SET created_at = $2, updated_at = $2 WHERE id > $1", [before.ra, ts], c);
-  await q("UPDATE users SET activated_at = $2, created_at = LEAST(created_at, $2) WHERE id = $1", [userId, ts]);
+  await q("UPDATE users SET activated_at = $2, created_at = LEAST(created_at, $2) WHERE id = $1", [userId, ts], c);
 }
 
 export async function generateDemo(actorId: number, count: number) {
@@ -55,7 +54,7 @@ export async function generateDemo(actorId: number, count: number) {
   const products = await q("SELECT id FROM products WHERE is_package AND active ORDER BY sort, id");
   const today = await todayIn(pool(), s.closing_timezone);
   const pw = hashPassword(DEMO_PASSWORD);
-  const base = (await one<{ n: number }>("SELECT count(*)::int AS n FROM users WHERE email LIKE $1", [`%@${DEMO_EMAIL_DOMAIN}`]))!.n;
+  const base = (await one<{ n: number }>("SELECT count(*) AS n FROM users WHERE email LIKE $1", [`%@${DEMO_EMAIL_DOMAIN}`]))!.n;
 
   // joins per day grow towards today
   const days = 14;
@@ -83,14 +82,15 @@ export async function generateDemo(actorId: number, count: number) {
       const inactive = made > 6 && randomInt(100) < 12;
       const hh = String(9 + randomInt(12)).padStart(2, "0");
       const mm = String(randomInt(60)).padStart(2, "0");
-      const ts = `${day}T${hh}:${mm}:00+05:00`;
+      const ts = new Date(`${day}T${hh}:${mm}:00+05:00`);
 
       const userId = await tx(async (c) => {
         const code = await nextMemberCode(c);
-        const u = await one(
+        const u = { id: 0 };
+        u.id = await insert(
           `INSERT INTO users (code, name, phone, email, cnic, city, address, password_hash, sponsor_id, preferred_leg, plan_id, product_id,
              payout_method, payout_title, payout_account, created_at)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$2,$14,$15) RETURNING id`,
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$2,$14,$15)`,
           [
             code, name, phone, `demo${idx}@${DEMO_EMAIL_DOMAIN}`, `35202-${cnicMid}-${idx % 10}`, city, `House ${10 + idx}, Block ${pick(["A", "B", "C", "D"])}, ${city}`,
             pw, sponsorId, leg, planId, pick(products).id, pick(["JazzCash", "EasyPaisa", "Bank Account"]), phone, ts,
@@ -110,14 +110,15 @@ export async function generateDemo(actorId: number, count: number) {
   // close every simulated day (pays up to the cap, flushes the rest)
   await runDueClosings(tx, actorId);
   await q(
-    `UPDATE transactions t SET created_at = (cl.day + time '23:59') AT TIME ZONE 'Asia/Karachi'
-     FROM closings cl WHERE t.ref_type = 'closing' AND t.ref_id = cl.id`,
+    `UPDATE transactions t JOIN closings cl ON t.ref_type = 'closing' AND t.ref_id = cl.id
+     SET t.created_at = CONVERT_TZ(TIMESTAMP(cl.day, '23:59:00'), $1, '+00:00')`,
+    [tzOffset(s.closing_timezone)],
   );
 
   // dispatch most package orders
-  await q(`UPDATE orders SET status = CASE WHEN random() < 0.55 THEN 'delivered' WHEN random() < 0.6 THEN 'dispatched' ELSE 'pending' END,
-             courier = 'TCS', tracking_id = 'TCS' || (100000 + id)::text
-           WHERE kind = 'package' AND status = 'pending' AND created_at < now() - interval '1 day'`);
+  await q(`UPDATE orders SET status = CASE WHEN RAND() < 0.55 THEN 'delivered' WHEN RAND() < 0.6 THEN 'dispatched' ELSE 'pending' END,
+             courier = 'TCS', tracking_id = CONCAT('TCS', 100000 + id)
+           WHERE kind = 'package' AND status = 'pending' AND created_at < now() - INTERVAL 1 DAY`);
 
   // rank rewards: take cash on some, gift on others
   const ach = await q("SELECT id, user_id FROM rank_achievements WHERE status = 'choose'");
@@ -137,14 +138,14 @@ export async function generateDemo(actorId: number, count: number) {
       requestWithdrawal(c, r.id, { amount, method: r.payout_method, title: r.payout_title, account: r.payout_account }),
     );
     const daysAgo = randomInt(5);
-    await q("UPDATE withdrawals SET created_at = now() - ($2 || ' days')::interval - interval '3 hours' WHERE id = $1", [w.id, String(daysAgo)]);
+    await q("UPDATE withdrawals SET created_at = now() - INTERVAL $2 DAY - INTERVAL 3 HOUR WHERE id = $1", [w.id, daysAgo]);
     if (wi++ % 2 === 0) {
       await tx((c) => processWithdrawal(c, w.id, "paid", `Txn ${700000 + w.id}`, actorId));
     }
   }
 
   // office E-Pin stock, some assigned to members; fund a few E-Pin wallets
-  const sample = await q(`SELECT id FROM users WHERE email LIKE $1 AND status = 'active' ORDER BY random() LIMIT 4`, [`%@${DEMO_EMAIL_DOMAIN}`]);
+  const sample = await q(`SELECT id FROM users WHERE email LIKE $1 AND status = 'active' ORDER BY RAND() LIMIT 4`, [`%@${DEMO_EMAIL_DOMAIN}`]);
   await tx((c) => generatePins(c, { planId: plans[0].id, count: 15, ownerId: null, actorId }));
   for (const u of sample.slice(0, 2)) await tx((c) => generatePins(c, { planId: plans[0].id, count: 3, ownerId: u.id, actorId }));
   for (const u of sample.slice(2)) {
@@ -168,15 +169,20 @@ export async function resetMemberData(actorId: number) {
   const s = await getSettings();
   void s;
   await tx(async (c) => {
-    await c.query("SELECT pg_advisory_xact_lock(7701)");
-    await c.query(`TRUNCATE transactions, pairs, closings, company_ledger, withdrawals, rank_achievements, invoices, orders,
-                   activations, epins, manager_runs, login_attempts RESTART IDENTITY`);
+    await c.lock("tree");
+    for (const t of [
+      "transactions", "pairs", "closings", "company_ledger", "withdrawals", "rank_achievements", "invoices", "orders",
+      "activations", "epins", "manager_runs", "login_attempts",
+    ]) {
+      await c.query(`DELETE FROM ${t}`);
+    }
     await c.query("DELETE FROM products WHERE vendor_id IS NOT NULL");
     await c.query("DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE role = 'member')");
     await c.query("DELETE FROM audit_logs WHERE actor_id IN (SELECT id FROM users WHERE role = 'member')");
+    await c.query("UPDATE users SET sponsor_id = NULL, parent_id = NULL WHERE role = 'member'");
     await c.query("DELETE FROM users WHERE role = 'member'");
-    await c.query("ALTER SEQUENCE member_code_seq RESTART WITH 10001");
-    await c.query("ALTER SEQUENCE invoice_seq RESTART WITH 1");
+    await c.query("UPDATE counters SET value = 10000 WHERE name = 'member_code'");
+    await c.query("UPDATE counters SET value = 0 WHERE name = 'invoice'");
     const pw = process.env.ADMIN_PASSWORD && process.env.ADMIN_PASSWORD.length >= 8 ? process.env.ADMIN_PASSWORD : DEMO_PASSWORD;
     await seedDefaults(c, { adminPhone: process.env.ADMIN_PHONE || "03000000000", adminPassword: pw, withCompanyRoot: true });
     await audit(c, actorId, "data.reset", {});

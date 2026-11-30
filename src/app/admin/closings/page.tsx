@@ -15,12 +15,12 @@ export default async function Closings({ searchParams }: { searchParams: Promise
   const [rows, today, top] = await Promise.all([
     q("SELECT * FROM closings ORDER BY day DESC LIMIT 60"),
     one(
-      `SELECT count(*)::int AS n, coalesce(sum(amount),0) AS amt, count(DISTINCT user_id)::int AS users
+      `SELECT count(*) AS n, coalesce(sum(amount),0) AS amt, count(DISTINCT user_id) AS users
        FROM pairs WHERE status = 'pending' AND day = $1`,
       [day],
     ),
     q(
-      `SELECT u.code, u.name, count(*)::int AS n, p2.daily_cap_pairs FROM pairs p JOIN users u ON u.id = p.user_id
+      `SELECT u.code, u.name, count(*) AS n, p2.daily_cap_pairs FROM pairs p JOIN users u ON u.id = p.user_id
        JOIN plans p2 ON p2.id = u.plan_id WHERE p.status = 'pending' AND p.day = $1
        GROUP BY u.code, u.name, p2.daily_cap_pairs ORDER BY n DESC LIMIT 10`,
       [day],

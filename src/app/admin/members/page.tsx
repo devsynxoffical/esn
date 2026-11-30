@@ -22,7 +22,7 @@ export default async function Members({
     `SELECT u.*, p.name AS plan, sp.code AS sponsor_code FROM users u
      LEFT JOIN plans p ON p.id = u.plan_id LEFT JOIN users sp ON sp.id = u.sponsor_id
      WHERE u.role = 'member'
-       AND ($1 = '' OR u.code ILIKE '%' || $1 || '%' OR u.name ILIKE '%' || $1 || '%' OR u.phone LIKE '%' || $1 || '%' OR coalesce(u.cnic,'') LIKE '%' || $1 || '%')
+       AND ($1 = '' OR u.code LIKE CONCAT('%', $1, '%') OR u.name LIKE CONCAT('%', $1, '%') OR u.phone LIKE CONCAT('%', $1, '%') OR coalesce(u.cnic,'') LIKE CONCAT('%', $1, '%'))
        AND ($2 = '' OR u.status = $2)
      ORDER BY u.id DESC LIMIT $3 OFFSET $4`,
     [term, status, PER + 1, (page - 1) * PER],

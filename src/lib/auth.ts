@@ -9,6 +9,14 @@ const COOKIE = "esn_session";
 const DAYS = 14;
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 
+/** Secure cookies on HTTPS. Plain http (e.g. before SSL is set up on cPanel) still works. */
+async function secureCookie(): Promise<boolean> {
+  if (process.env.COOKIE_SECURE) return process.env.COOKIE_SECURE === "true";
+  const proto = (await headers()).get("x-forwarded-proto");
+  if (proto) return proto.split(",")[0].trim() === "https";
+  return process.env.NODE_ENV === "production";
+}
+
 export async function createSession(userId: number) {
   const token = randomBytes(32).toString("base64url");
   const expires = new Date(Date.now() + DAYS * 86400_000);
@@ -16,7 +24,7 @@ export async function createSession(userId: number) {
   const jar = await cookies();
   jar.set(COOKIE, token, {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
+    secure: await secureCookie(),
     sameSite: "lax",
     path: "/",
     expires,
@@ -74,7 +82,7 @@ export async function clientIp(): Promise<string> {
 /** Max 5 failed logins per identifier per 15 minutes. */
 export async function tooManyAttempts(identifier: string): Promise<boolean> {
   const r = await one<{ n: number }>(
-    `SELECT count(*)::int AS n FROM login_attempts WHERE identifier = $1 AND NOT success AND created_at > now() - interval '15 minutes'`,
+    `SELECT count(*) AS n FROM login_attempts WHERE identifier = $1 AND NOT success AND created_at > now() - INTERVAL 15 MINUTE`,
     [identifier.toLowerCase()],
   );
   return (r?.n ?? 0) >= 5;

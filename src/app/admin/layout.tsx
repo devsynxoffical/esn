@@ -17,11 +17,11 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   await maybeRunClosings();
   const s = await getSettings();
   const c = await one(`SELECT
-     (SELECT count(*)::int FROM withdrawals WHERE status = 'pending') AS wd,
-     (SELECT count(*)::int FROM orders WHERE status = 'pending') AS orders,
-     (SELECT count(*)::int FROM products WHERE status = 'pending' AND active) AS vendor,
-     (SELECT count(*)::int FROM rank_achievements WHERE status = 'gift_pending') AS gifts,
-     (SELECT count(*)::int FROM users WHERE status = 'inactive' AND role = 'member') AS inactive`);
+     (SELECT count(*) FROM withdrawals WHERE status = 'pending') AS wd,
+     (SELECT count(*) FROM orders WHERE status = 'pending') AS orders,
+     (SELECT count(*) FROM products WHERE status = 'pending' AND active) AS vendor,
+     (SELECT count(*) FROM rank_achievements WHERE status = 'gift_pending') AS gifts,
+     (SELECT count(*) FROM users WHERE status = 'inactive' AND role = 'member') AS inactive`);
 
   const groups: NavGroup[] = [
     {
