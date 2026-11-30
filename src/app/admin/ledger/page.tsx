@@ -11,6 +11,7 @@ const KINDS: Record<string, string> = {
   platform_fee: "Distributor platform fee",
   conversion_fee: "Earning → E-Pin fee",
   normalization: "Payout normalization",
+  reset_fee: "Password reset fee",
 };
 
 export default async function Ledger({ searchParams }: { searchParams: Promise<{ kind?: string; page?: string }> }) {

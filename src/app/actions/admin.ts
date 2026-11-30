@@ -191,6 +191,29 @@ export async function rewardDeliveredAction(fd: FormData) {
 }
 
 // ---------------------------------------------------------------- products
+/** Quick price update for company products and joining plans (Admin → Products → Prices). */
+export async function quickPricesAction(fd: FormData) {
+  const admin = await requireAdmin();
+  await handle("/admin/products", async () => {
+    const changes: string[] = [];
+    await tx(async (c) => {
+      for (const [key, raw] of fd.entries()) {
+        const m = /^(product|plan)_(\d+)$/.exec(key);
+        if (!m) continue;
+        const price = money2(Number(String(raw).replace(/,/g, "")));
+        if (!Number.isFinite(price) || price < 0) fail("Prices must be numbers (0 or more).");
+        const table = m[1] === "product" ? "products" : "plans";
+        const row = await one(`SELECT name, price FROM ${table} WHERE id = $1`, [Number(m[2])], c);
+        if (!row || Number(row.price) === price) continue;
+        await q(`UPDATE ${table} SET price = $2 WHERE id = $1`, [Number(m[2]), price], c);
+        changes.push(`${row.name}: ${row.price} → ${price}`);
+      }
+      if (changes.length) await audit(c, admin.id, "prices.update", { changes });
+    });
+    return changes.length ? `Prices updated (${changes.length}). Every page now shows the new prices.` : "No price changed.";
+  });
+}
+
 export async function saveProductAction(fd: FormData) {
   const admin = await requireAdmin();
   await handle(back(fd, "/admin/products"), async () => {

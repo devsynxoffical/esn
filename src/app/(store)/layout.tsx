@@ -103,6 +103,8 @@ export default async function StoreLayout({ children }: { children: React.ReactN
               <li><Link className="hover:text-fg" href="/#earnings">Earnings plan</Link></li>
               <li><Link className="hover:text-fg" href="/#rewards">Rank rewards</Link></li>
               <li><Link className="hover:text-fg" href="/login">Member login</Link></li>
+              <li><Link className="hover:text-fg" href="/forgot-password">Forgot password</Link></li>
+              <li><Link className="hover:text-fg" href="/support/status">Check request status</Link></li>
             </ul>
           </div>
           <div>

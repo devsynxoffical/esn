@@ -22,7 +22,8 @@ export default async function MemberLayout({ children }: { children: React.React
     `SELECT ${distributorWhere} AS dist, (${managerWhere}) AS mgr,
        (SELECT count(*) FROM rank_achievements WHERE user_id = u.id AND status = 'choose') AS rewards,
        (SELECT count(*) FROM users x WHERE x.sponsor_id = u.id AND x.status = 'inactive') AS waiting,
-       (SELECT count(*) FROM announcements WHERE active AND created_at > now() - INTERVAL 7 DAY) AS news
+       (SELECT count(*) FROM announcements WHERE active AND created_at > now() - INTERVAL 7 DAY) AS news,
+       (SELECT count(*) FROM support_tickets WHERE user_id = u.id AND needs_member) AS support
      FROM users u LEFT JOIN plans p ON p.id = u.plan_id WHERE u.id = $1`,
     [me.id],
   );
@@ -61,6 +62,7 @@ export default async function MemberLayout({ children }: { children: React.React
       title: "More",
       items: [
         { href: "/dashboard/training", label: "Training Center", icon: "training" },
+        { href: "/dashboard/support", label: "Support", icon: "support", badge: flags?.support },
         ...(flags?.dist ? [{ href: "/dashboard/distributor", label: "Distributor Portal", icon: "store" }] : []),
         ...(flags?.mgr ? [{ href: "/dashboard/manager", label: "Manager Portal", icon: "manager" }] : []),
       ],
@@ -75,7 +77,7 @@ export default async function MemberLayout({ children }: { children: React.React
       userSub={`${me.code} · ${active ? (rank?.name ?? "Starter") : "Inactive"}`}
       logout={logoutAction}
       search={{ action: "/dashboard/tree", name: "q", placeholder: "Search team members by ID…" }}
-      bell={{ href: "/dashboard#announcements", count: (flags?.news ?? 0) + (flags?.rewards ?? 0) }}
+      bell={{ href: "/dashboard#announcements", count: (flags?.news ?? 0) + (flags?.rewards ?? 0) + (flags?.support ?? 0) }}
       cta={active ? { href: "/dashboard/team", label: "+ Invite Member" } : { href: "/dashboard/activate", label: "Activate ID" }}
       topExtra={
         active ? (

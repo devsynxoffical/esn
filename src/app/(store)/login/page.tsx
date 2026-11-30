@@ -10,7 +10,6 @@ export const metadata = { title: "Log in" };
 export default async function Login({ searchParams }: { searchParams: Promise<{ ok?: string; err?: string }> }) {
   const sp = await searchParams;
   const s = await getSettings();
-  const wa = String(s.support_whatsapp).replace(/\D/g, "");
 
   return (
     <div className="grid min-h-[calc(100vh-68px)] grid-cols-1 lg:grid-cols-[1.05fr_1fr]">
@@ -50,14 +49,9 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
             <label className="block">
               <span className="flex items-center justify-between">
                 <span className="lbl">Password</span>
-                <a
-                  href={wa ? `https://wa.me/${wa}?text=${encodeURIComponent("Hi, I forgot my ESN password. My ID is: ")}` : "#"}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="mb-1.5 text-[12.5px] font-medium text-acc hover:underline"
-                >
+                <Link href="/forgot-password" className="mb-1.5 text-[12.5px] font-medium text-acc hover:underline">
                   Forgot password?
-                </a>
+                </Link>
               </span>
               <span className="relative block">
                 <LockKeyhole size={17} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-mute" />

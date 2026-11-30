@@ -34,6 +34,7 @@ import {
   Megaphone,
   ShieldCheck,
   ScrollText,
+  LifeBuoy,
   Search,
   Bell,
   Menu,
@@ -75,6 +76,7 @@ const ICONS: Record<string, LucideIcon> = {
   megaphone: Megaphone,
   shield: ShieldCheck,
   log: ScrollText,
+  support: LifeBuoy,
 };
 
 export type NavItem = { href: string; label: string; icon: string; badge?: number };

@@ -344,5 +344,47 @@ export const SCHEMA: string[] = [
     KEY audit_logs_created_idx (created_at)
   ) ${T}`,
 
-  `INSERT IGNORE INTO counters (name, value) VALUES ('member_code', 10000), ('invoice', 0)`,
+  // Support desk: password reset requests (paid) and member help tickets
+  `CREATE TABLE IF NOT EXISTS support_tickets (
+    id              INT AUTO_INCREMENT PRIMARY KEY,
+    number          VARCHAR(20) NOT NULL UNIQUE,
+    kind            VARCHAR(20) NOT NULL,
+    category        VARCHAR(40) NOT NULL DEFAULT 'other',
+    subject         VARCHAR(255) NOT NULL,
+    status          VARCHAR(20) NOT NULL DEFAULT 'open',
+    user_id         INT NULL,
+    member_code     VARCHAR(60) NULL,
+    contact_name    VARCHAR(150) NULL,
+    phone           VARCHAR(40) NULL,
+    fee             ${MONEY} NOT NULL DEFAULT 0,
+    payment_method  VARCHAR(50) NULL,
+    payment_ref     VARCHAR(100) NULL,
+    payment_proof   VARCHAR(1000) NULL,
+    access_hash     CHAR(64) NULL,
+    reset_expires   DATETIME NULL,
+    reset_used_at   DATETIME NULL,
+    admin_note      VARCHAR(500) NULL,
+    handled_by      INT NULL,
+    needs_admin     BOOLEAN NOT NULL DEFAULT TRUE,
+    needs_member    BOOLEAN NOT NULL DEFAULT FALSE,
+    ip              VARCHAR(100) NULL,
+    created_at      ${NOW},
+    updated_at      ${NOW},
+    KEY support_status_idx (status, needs_admin),
+    KEY support_user_idx (user_id),
+    KEY support_phone_idx (phone)
+  ) ${T}`,
+
+  `CREATE TABLE IF NOT EXISTS support_messages (
+    id              BIGINT AUTO_INCREMENT PRIMARY KEY,
+    ticket_id       INT NOT NULL,
+    sender          VARCHAR(10) NOT NULL,
+    user_id         INT NULL,
+    body            TEXT NOT NULL,
+    attachment_url  VARCHAR(1000) NULL,
+    created_at      ${NOW},
+    KEY support_messages_ticket_idx (ticket_id)
+  ) ${T}`,
+
+  `INSERT IGNORE INTO counters (name, value) VALUES ('member_code', 10000), ('invoice', 0), ('ticket', 0)`,
 ];

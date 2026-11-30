@@ -21,7 +21,8 @@ export default async function AdminLayout({ children }: { children: React.ReactN
      (SELECT count(*) FROM orders WHERE status = 'pending') AS orders,
      (SELECT count(*) FROM products WHERE status = 'pending' AND active) AS vendor,
      (SELECT count(*) FROM rank_achievements WHERE status = 'gift_pending') AS gifts,
-     (SELECT count(*) FROM users WHERE status = 'inactive' AND role = 'member') AS inactive`);
+     (SELECT count(*) FROM users WHERE status = 'inactive' AND role = 'member') AS inactive,
+     (SELECT count(*) FROM support_tickets WHERE needs_admin AND status NOT IN ('completed','closed','rejected')) AS support`);
 
   const groups: NavGroup[] = [
     {
@@ -38,6 +39,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         { href: "/admin/members", label: "All Members", icon: "team", badge: c?.inactive },
         { href: "/admin/members/new", label: "Add Member / Top IDs", icon: "add" },
         { href: "/admin/tree", label: "Tree Manager", icon: "tree" },
+        { href: "/admin/support", label: "Support Desk", icon: "support", badge: c?.support },
       ],
     },
     {
@@ -71,7 +73,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       ],
     },
   ];
-  const alerts = (c?.wd ?? 0) + (c?.orders ?? 0) + (c?.vendor ?? 0) + (c?.gifts ?? 0);
+  const alerts = (c?.wd ?? 0) + (c?.orders ?? 0) + (c?.vendor ?? 0) + (c?.gifts ?? 0) + (c?.support ?? 0);
 
   return (
     <Shell

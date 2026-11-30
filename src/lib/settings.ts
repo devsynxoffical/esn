@@ -60,6 +60,14 @@ export const DEFAULTS = {
   // Distributor & Manager
   distributor_platform_fee_percent: 15,
   manager_pool_percent: 2,
+
+  // Support & password reset
+  password_reset_enabled: true,
+  password_reset_fee: 50,
+  password_reset_valid_days: 7,
+  payment_accounts:
+    "JazzCash: 0300 0000000 (Account title: Elite Sales Network)\nEasyPaisa: 0300 0000000 (Account title: Elite Sales Network)\nBank: Your Bank Name, IBAN PK00 XXXX 0000 0000 0000 0000",
+  support_hours: "Monday to Saturday, 10 AM to 6 PM",
 };
 
 export type Settings = typeof DEFAULTS;
@@ -167,6 +175,30 @@ export const SETTING_DEFS: Record<SettingKey, SettingDef> = {
     group: "Distributor & Manager",
     type: "number",
   },
+
+  password_reset_enabled: {
+    label: "Members can request a password reset online",
+    group: "Support & Password Reset",
+    type: "bool",
+    help: "When off, the Forgot password link tells members to contact the office.",
+  },
+  password_reset_fee: {
+    label: "Password reset fee",
+    group: "Support & Password Reset",
+    type: "number",
+    help: "Members pay this to the company and attach a screenshot. 0 = free.",
+  },
+  password_reset_valid_days: {
+    label: "Days a member has to set the new password after approval",
+    group: "Support & Password Reset",
+    type: "number",
+  },
+  payment_accounts: {
+    label: "Company payment accounts (shown on the reset page, one per line)",
+    group: "Support & Password Reset",
+    type: "textarea",
+  },
+  support_hours: { label: "Support hours (shown on support pages)", group: "Support & Password Reset", type: "text" },
 };
 
 export async function getSettings(db?: Db): Promise<Settings> {

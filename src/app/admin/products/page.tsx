@@ -4,7 +4,7 @@ import { q, type Row } from "@/lib/db";
 import { getSettings } from "@/lib/settings";
 import { money, dt } from "@/lib/fmt";
 import { Card, PageHead, Flash, Check, Badge, Table, Empty } from "@/components/ui";
-import { saveProductAction, reviewProductAction } from "@/app/actions/admin";
+import { saveProductAction, reviewProductAction, quickPricesAction } from "@/app/actions/admin";
 
 function ProductForm({ p }: { p?: Row }) {
   return (
@@ -71,6 +71,7 @@ export default async function Products({
      ORDER BY (p.status = 'pending') DESC, p.id DESC LIMIT 200`,
   );
   const editing = company.find((p) => String(p.id) === sp.edit);
+  const plans = await q("SELECT id, name, price FROM plans WHERE active ORDER BY sort, id");
 
   return (
     <>
@@ -90,6 +91,50 @@ export default async function Products({
       <Flash sp={sp} />
       {tab === "company" ? (
         <>
+          <Card title="Prices" className="mb-4">
+            <form action={quickPricesAction} className="space-y-5">
+              <div>
+                <div className="mb-2 text-[13px] text-mute">
+                  Product prices. A change shows straight away on the homepage, product pages, store orders and admin lists.
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  {company
+                    .filter((p) => p.active)
+                    .map((p) => (
+                      <label key={p.id} className="flex items-center gap-3 rounded-xl border border-line bg-panel2 p-3">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={p.image_url || "/products/earbuds.webp"} alt="" className="h-11 w-11 shrink-0 rounded-lg object-cover" />
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-[13.5px] font-semibold">{p.name}</span>
+                          <span className="block text-[12px] text-mute">{p.is_package ? "Joining product" : p.category}</span>
+                        </span>
+                        <span className="flex items-center gap-1.5">
+                          <span className="text-[12px] text-mute">{s.currency}</span>
+                          <input className="inp h-9 w-24 text-right" name={`product_${p.id}`} type="number" min={0} step="0.01" defaultValue={p.price} required />
+                        </span>
+                      </label>
+                    ))}
+                </div>
+              </div>
+              <div>
+                <div className="mb-2 text-[13px] text-mute">
+                  Joining package price: what a member pays at the office for an E-Pin (activation, invoices, E-Pin wallet).
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  {plans.map((p) => (
+                    <label key={p.id} className="flex items-center justify-between gap-3 rounded-xl border border-line bg-panel2 p-3">
+                      <span className="min-w-0 truncate text-[13.5px] font-semibold">{p.name}</span>
+                      <span className="flex items-center gap-1.5">
+                        <span className="text-[12px] text-mute">{s.currency}</span>
+                        <input className="inp h-9 w-24 text-right" name={`plan_${p.id}`} type="number" min={0} step="0.01" defaultValue={p.price} required />
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+              <button className="btn btn-acc">Save prices</button>
+            </form>
+          </Card>
           <Card title={editing ? `Edit: ${editing.name}` : "Add product"}>
             <ProductForm key={editing?.id ?? "new"} p={editing} />
           </Card>

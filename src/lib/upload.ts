@@ -16,8 +16,18 @@ const TYPES: Record<string, string> = {
   "video/mp4": "mp4",
 };
 
-/** Save an uploaded file and return its public URL (/uploads/xxx.ext), or null when no file was sent. */
-export async function saveUpload(file: FormDataEntryValue | null, allow: ("image" | "pdf" | "video")[]): Promise<string | null> {
+/** Folder for private files (payment screenshots, support attachments). Served only to admins and the owner. */
+export const PRIVATE_DIR = join(UPLOAD_DIR, "private");
+
+/**
+ * Save an uploaded file and return its URL, or null when no file was sent.
+ * Public files: /uploads/xxx.ext. Private files: /support/file/xxx.ext (access checked on every request).
+ */
+export async function saveUpload(
+  file: FormDataEntryValue | null,
+  allow: ("image" | "pdf" | "video")[],
+  opts: { private?: boolean } = {},
+): Promise<string | null> {
   if (!file || typeof file === "string" || file.size === 0) return null;
   const ext = TYPES[file.type];
   const kind = file.type.startsWith("image/") ? "image" : file.type === "application/pdf" ? "pdf" : "video";
@@ -25,14 +35,15 @@ export async function saveUpload(file: FormDataEntryValue | null, allow: ("image
   const max = kind === "video" ? 45 : kind === "pdf" ? 25 : 5;
   if (file.size > max * 1024 * 1024) fail(`File too large (max ${max} MB).`);
   const name = `${Date.now().toString(36)}-${randomBytes(6).toString("hex")}.${ext}`;
+  const dir = opts.private ? PRIVATE_DIR : UPLOAD_DIR;
   try {
-    await mkdir(UPLOAD_DIR, { recursive: true });
-    await writeFile(join(UPLOAD_DIR, name), Buffer.from(await file.arrayBuffer()));
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, name), Buffer.from(await file.arrayBuffer()));
   } catch (e) {
     console.error("upload failed", e);
     fail("File upload is not available on this hosting. Paste a link (URL) to the image / PDF / video instead.");
   }
-  return `/uploads/${name}`;
+  return opts.private ? `/support/file/${name}` : `/uploads/${name}`;
 }
 
 export const MIME: Record<string, string> = Object.fromEntries(Object.entries(TYPES).map(([m, e]) => [e, m]));
