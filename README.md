@@ -49,6 +49,23 @@ npm test                       # engine tests (TEST_DATABASE_URL, default mysql:
 Login at `/login` with Member ID `ADMIN` (or `ADMIN_PHONE`) and `ADMIN_PASSWORD` → you land on `/admin`.
 **Change the admin password** in Admin → Admins & Password.
 
+## Deploy on Railway
+
+1. New Project → **Deploy from GitHub repo** → pick this repo.
+2. In the same project: **+ New → Database → MySQL**.
+3. Open the web service → **Variables** and add:
+   - `MYSQL_URL` = `${{MySQL.MYSQL_URL}}` (reference to the MySQL service)
+   - `ADMIN_PHONE`, `ADMIN_PASSWORD` (8+ characters): the first admin login
+   - `CRON_SECRET`: any long random text
+   - `UPLOAD_DIR` = `/data/uploads` and attach a **Volume** mounted at `/data` so uploaded images survive redeploys
+4. **Settings → Networking → Generate Domain** (or add `elitesalesnetwork.com` as a custom domain).
+5. Deploy. Tables, plans, ranks, products, the admin and the company ID are created on the first start.
+6. Midnight closing: add a cron (e.g. cron-job.org, daily 00:00 Asia/Karachi) calling
+   `https://your-domain/api/cron/closing` with header `Authorization: Bearer <CRON_SECRET>`. Missed days also close
+   automatically the next time someone opens a dashboard.
+
+Build and start commands come from `railway.json` (`npm run build`, `npm start`).
+
 ## Deploy on cPanel (Setup Node.js App)
 
 ```bash

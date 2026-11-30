@@ -39,7 +39,7 @@ async function setup() {
     const adminPassword = process.env.ADMIN_PASSWORD;
     if (!adminPhone || !adminPassword || adminPassword.length < 8) {
       throw new Error(
-        "First-time setup: set ADMIN_PHONE and ADMIN_PASSWORD (8+ characters) in the .env file, then restart the app.",
+        "First-time setup: set ADMIN_PHONE and ADMIN_PASSWORD (8+ characters) in the .env file / environment variables, then restart the app.",
       );
     }
     await seedDefaults(c, { adminPhone, adminPassword, withCompanyRoot: true });
@@ -54,7 +54,7 @@ export async function setupProblem(): Promise<string | null> {
   } catch (e) {
     console.error("ESN setup failed:", e);
     const msg = e instanceof Error ? e.message : String(e);
-    if (msg.startsWith("DB_NAME") || msg.startsWith("First-time setup") || msg.startsWith("Database version")) return msg;
+    if (msg.startsWith("DB_NAME") || msg.startsWith("Database version") || msg.startsWith("First-time setup")) return msg;
     return "Could not connect to the database. Check DB_HOST, DB_NAME, DB_USER and DB_PASSWORD in the .env file, and that the user is added to the database with all privileges.";
   }
 }

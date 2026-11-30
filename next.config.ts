@@ -10,7 +10,8 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
-  output: "standalone",
+  // Standalone server bundle for the cPanel zip (npm run package:cpanel). Railway / VPS use next start.
+  output: process.env.BUILD_STANDALONE === "1" ? "standalone" : undefined,
   serverExternalPackages: ["mysql2"],
   experimental: {
     serverActions: {

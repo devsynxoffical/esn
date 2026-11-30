@@ -104,7 +104,19 @@ class PoolDb implements Db {
 type Conf = { host: string; port: number; user: string; password: string; database: string; socketPath?: string };
 
 export function dbConfig(): Conf {
-  const url = process.env.DATABASE_URL;
+  // Railway MySQL: MYSQL_URL / MYSQLHOST ... are added when you reference the MySQL service variables.
+  const url = [process.env.DATABASE_URL, process.env.MYSQL_URL, process.env.MYSQL_PRIVATE_URL].find((u) =>
+    /^(mysql|mariadb)/.test(u || ""),
+  );
+  if (!process.env.DB_NAME && !process.env.DB_USER && process.env.MYSQLHOST && !url) {
+    return {
+      host: process.env.MYSQLHOST,
+      port: Number(process.env.MYSQLPORT || 3306),
+      user: process.env.MYSQLUSER || "root",
+      password: process.env.MYSQLPASSWORD || "",
+      database: process.env.MYSQLDATABASE || "railway",
+    };
+  }
   if (process.env.DB_NAME || process.env.DB_USER) {
     return {
       host: process.env.DB_HOST || "localhost",
@@ -126,7 +138,7 @@ export function dbConfig(): Conf {
     };
   }
   throw new Error(
-    "DB_NAME is not set. Add DB_HOST, DB_NAME, DB_USER and DB_PASSWORD (your MySQL database details) to the .env file.",
+    "DB_NAME is not set. Add DB_HOST, DB_NAME, DB_USER and DB_PASSWORD (or MYSQL_URL on Railway) to the environment variables.",
   );
 }
 
@@ -144,7 +156,12 @@ export function pool(): PoolDb {
     if (!c.database || !c.user) throw new Error("DB_NAME is not set. Add your MySQL database details to the .env file.");
     // MySQL 8 "caching_sha2_password" needs the server key on the first plain TCP login.
     // Safe to fetch when the database runs on the same machine (cPanel: localhost).
-    const local = !!c.socketPath || ["localhost", "127.0.0.1", "::1"].includes(c.host);
+    // Also safe on Railway's private network (*.railway.internal), which never leaves Railway.
+    const local =
+      !!c.socketPath ||
+      ["localhost", "127.0.0.1", "::1"].includes(c.host) ||
+      c.host.endsWith(".railway.internal") ||
+      process.env.DB_ALLOW_PUBLIC_KEY_RETRIEVAL === "true";
     const p = mysql.createPool({
       ...c,
       allowPublicKeyRetrieval: local,

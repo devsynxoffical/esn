@@ -186,7 +186,7 @@ export async function getSettings(db?: Db): Promise<Settings> {
 export async function saveSetting(key: SettingKey, value: unknown, db?: Db) {
   await q(
     `INSERT INTO settings (\`key\`, value, updated_at) VALUES ($1, $2, now())
-     ON DUPLICATE KEY UPDATE value = VALUES(value), updated_at = now()`,
+     ON DUPLICATE KEY UPDATE value = $2, updated_at = now()`,
     [key, JSON.stringify(value)],
     db,
   );

@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 rm -rf dist
-npx next build
+BUILD_STANDALONE=1 npx next build
 
 OUT=dist/esn-cpanel
 rm -rf "$OUT" dist/esn-cpanel.zip
