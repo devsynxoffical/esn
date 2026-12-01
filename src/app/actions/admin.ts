@@ -198,7 +198,15 @@ export async function testEmailAction(fd: FormData) {
     const to = str(fd, "to");
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(to)) fail("Enter a valid email address.");
     const { sendMail, codeEmail } = await import("@/lib/mailer");
-    const m = codeEmail({ site: "Elite Sales Network", name: "Admin", code: "123456", minutes: 15, purpose: "This is a test email. Sign-up codes will look like this:" });
+    const { siteUrl } = await import("@/lib/site-url");
+    const m = codeEmail({
+      site: "Elite Sales Network",
+      name: "Admin",
+      code: "123456",
+      minutes: 15,
+      purpose: "This is a test email. Sign-up codes will look like this:",
+      baseUrl: await siteUrl(),
+    });
     try {
       await sendMail({ ...m, to, subject: "Test email from your ESN website" });
     } catch (e) {

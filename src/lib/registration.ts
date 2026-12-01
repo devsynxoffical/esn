@@ -6,6 +6,7 @@ import { hashPassword } from "./password";
 import { nextMemberCode, getRoot, audit } from "./engine";
 import { normPhone, normCnic, isPhone } from "./validate";
 import { mailerConfigured, sendMail, codeEmail } from "./mailer";
+import { siteUrl } from "./site-url";
 
 /**
  * Sign-up flow:
@@ -139,6 +140,7 @@ async function emailCode(email: string, name: string, code: string) {
     code,
     minutes: CODE_MINUTES,
     purpose: "Use this code to finish creating your account:",
+    baseUrl: await siteUrl(),
   });
   try {
     await sendMail({ ...m, to: email });

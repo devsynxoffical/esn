@@ -76,6 +76,8 @@ restart (until then members register without a code):
 - **SMTP** (cPanel mailbox, Gmail app password, etc.): `SMTP_HOST`, `SMTP_PORT` (465 or 587), `SMTP_USER`,
   `SMTP_PASSWORD`, `EMAIL_FROM`.
 
+The email shows the site logo from `/brand/email-logo.png`; set `APP_URL` (e.g. `https://elitesalesnetwork.com`) to fix the address used for it.
+
 Check it in Admin → Testing Tools → Send test. Turn the code step on or off in Master Settings → Registration.
 
 ## Deploy on cPanel (Setup Node.js App)

@@ -52,15 +52,26 @@ export async function sendMail(m: Mail): Promise<void> {
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
 /** Simple branded email with a big code box. */
-export function codeEmail(opts: { site: string; name: string; code: string; minutes: number; purpose: string }): Mail & { to: "" } {
-  const { site, name, code, minutes, purpose } = opts;
+export function codeEmail(opts: {
+  site: string;
+  name: string;
+  code: string;
+  minutes: number;
+  purpose: string;
+  baseUrl?: string;
+}): Mail & { to: "" } {
+  const { site, name, code, minutes, purpose, baseUrl } = opts;
+  const header = baseUrl
+    ? `<tr><td align="center" style="background:#0d1117;border-radius:16px 16px 0 0;padding:26px 28px 22px">
+<img src="${esc(baseUrl)}/brand/email-logo.png" width="150" alt="${esc(site)}" style="display:block;width:150px;max-width:60%;height:auto;border:0"></td></tr>`
+    : `<tr><td style="padding:28px 28px 8px"><div style="font-size:18px;font-weight:bold">${esc(site)}</div></td></tr>`;
   const html = `<!doctype html><html><body style="margin:0;background:#f1f4f9;font-family:Arial,Helvetica,sans-serif;color:#0f172a">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="padding:32px 12px"><tr><td align="center">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border-radius:16px;border:1px solid #e2e8f0">
-<tr><td style="padding:28px 28px 8px"><div style="font-size:18px;font-weight:bold">${esc(site)}</div></td></tr>
-<tr><td style="padding:8px 28px 0;font-size:15px;line-height:1.6">Hi ${esc(name)},<br>${esc(purpose)}</td></tr>
+${header}
+<tr><td style="padding:${baseUrl ? "26px" : "8px"} 28px 0;font-size:15px;line-height:1.6">Hi ${esc(name)},<br>${esc(purpose)}</td></tr>
 <tr><td align="center" style="padding:22px 28px">
-<div style="display:inline-block;font-size:34px;letter-spacing:10px;font-weight:bold;background:#f1f4f9;border-radius:12px;padding:14px 22px">${esc(code)}</div>
+<div style="display:inline-block;font-size:34px;letter-spacing:10px;font-weight:bold;color:#c2410c;background:#fff7ed;border:1px solid #fed7aa;border-radius:12px;padding:14px 22px">${esc(code)}</div>
 </td></tr>
 <tr><td style="padding:0 28px 26px;font-size:13px;line-height:1.6;color:#64748b">This code expires in ${minutes} minutes. If you did not ask for it, ignore this email. Never share this code with anyone.</td></tr>
 </table></td></tr></table></body></html>`;
