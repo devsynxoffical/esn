@@ -24,7 +24,11 @@ export default async function Invoice({ params }: { params: Promise<{ number: st
       <div className="mx-auto max-w-2xl rounded-xl border border-neutral-200 p-8 print:border-0">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <div className="text-2xl font-bold text-orange-600">{s.site_name}</div>
+            <div className="flex items-center gap-3">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/brand/mark-light.webp" alt="" width={52} height={52} className="h-[52px] w-[52px]" />
+              <div className="text-2xl font-bold text-indigo-800">{s.site_name}</div>
+            </div>
             <div className="mt-1 whitespace-pre-line text-sm text-neutral-600">{s.office_address}</div>
             <div className="text-sm text-neutral-600">
               {s.support_phone} · {s.site_domain}

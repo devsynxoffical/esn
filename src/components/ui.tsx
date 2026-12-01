@@ -250,13 +250,14 @@ export function Pager({ page, hasMore, base }: { page: number; hasMore: boolean;
   );
 }
 
+/** ESN monogram: gold in the dark theme, blue-violet metal in the light theme. */
 export function LogoMark({ size = 36 }: { size?: number }) {
   return (
-    <span className="grad inline-grid shrink-0 place-items-center rounded-[10px]" style={{ width: size, height: size }}>
-      <svg width={size * 0.5} height={size * 0.5} viewBox="0 0 24 24" fill="none" aria-hidden>
-        <path d="M5 19 12 5l7 14" stroke="#fff" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
-        <path d="M8.5 13.5h7" stroke="#fff" strokeWidth="2.6" strokeLinecap="round" />
-      </svg>
+    <span className="inline-block shrink-0" style={{ width: size, height: size }}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/brand/mark.webp" alt="ESN" width={size} height={size} className="theme-dark-only h-full w-full object-contain" />
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/brand/mark-light.webp" alt="ESN" width={size} height={size} className="theme-light-only h-full w-full object-contain" />
     </span>
   );
 }
@@ -264,7 +265,7 @@ export function LogoMark({ size = 36 }: { size?: number }) {
 export function Logo({ name }: { short?: string; name?: string }) {
   return (
     <span className="flex items-center gap-2.5">
-      <LogoMark />
+      <LogoMark size={40} />
       {name && <span className="text-[17px] font-bold tracking-[-0.02em]">{name}</span>}
     </span>
   );

@@ -114,7 +114,7 @@ export default function Shell({
     <nav className="flex h-full flex-col">
       <div className="flex h-16 shrink-0 items-center justify-between px-5">
         <Link href="/" className="flex items-center gap-2.5" onClick={() => setOpen(false)}>
-          <LogoMark size={34} />
+          <LogoMark size={38} />
           <span className="text-[17px] font-bold tracking-[-0.02em]">{brand}</span>
         </Link>
         <button aria-label="Close menu" className="text-mute lg:hidden" onClick={() => setOpen(false)}>

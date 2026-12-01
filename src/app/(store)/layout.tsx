@@ -29,7 +29,7 @@ export default async function StoreLayout({ children }: { children: React.ReactN
       <header className="sticky top-0 z-40 border-b border-line/70 bg-bg/75 backdrop-blur-xl">
         <div className="mx-auto flex h-[68px] max-w-7xl items-center justify-between gap-3 px-4 sm:px-5">
           <Link href="/" aria-label="Home" className="flex min-w-0 shrink items-center gap-2.5">
-            <LogoMark size={34} />
+            <LogoMark size={40} />
             <span className="truncate text-[15px] font-bold tracking-[-0.02em] sm:text-[17px]">{s.site_name}</span>
           </Link>
           <nav className="hidden items-center gap-1 lg:flex">
