@@ -404,10 +404,10 @@ html[data-theme="light"] .theme-dark-only {
   display: none !important;
 }
 
-/* the sidebar stays navy in the light theme, so it keeps the gold logo */
-html[data-theme="light"] .side-nav .theme-dark-only {
-  display: block !important;
-}
+/* the sidebar stays navy in the light theme: it shows the silver logo */
 html[data-theme="light"] .side-nav .theme-light-only {
   display: none !important;
+}
+html[data-theme="light"] .side-nav .logo-on-navy {
+  display: block !important;
 }

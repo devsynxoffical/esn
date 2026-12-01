@@ -258,6 +258,8 @@ export function LogoMark({ size = 36 }: { size?: number }) {
       <img src="/brand/mark.webp" alt="ESN" width={size} height={size} className="theme-dark-only h-full w-full object-contain" />
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src="/brand/mark-light.webp" alt="ESN" width={size} height={size} className="theme-light-only h-full w-full object-contain" />
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/brand/mark-silver.webp" alt="ESN" width={size} height={size} className="logo-on-navy hidden h-full w-full object-contain" />
     </span>
   );
 }
