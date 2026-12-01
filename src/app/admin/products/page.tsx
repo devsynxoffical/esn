@@ -101,7 +101,7 @@ export default async function Products({
                   {company
                     .filter((p) => p.active)
                     .map((p) => (
-                      <label key={p.id} className="flex items-center gap-3 rounded-xl border border-line bg-panel2 p-3">
+                      <label key={p.id} className="flex min-w-0 items-center gap-3 rounded-xl border border-line bg-panel2 p-3">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img src={p.image_url || "/products/earbuds.webp"} alt="" className="h-11 w-11 shrink-0 rounded-lg object-cover" />
                         <span className="min-w-0 flex-1">
@@ -110,7 +110,7 @@ export default async function Products({
                         </span>
                         <span className="flex items-center gap-1.5">
                           <span className="text-[12px] text-mute">{s.currency}</span>
-                          <input className="inp h-9 w-24 text-right" name={`product_${p.id}`} type="number" min={0} step="0.01" defaultValue={p.price} required />
+                          <input className="inp h-9 w-20 text-right sm:w-24" name={`product_${p.id}`} type="number" min={0} step="0.01" defaultValue={p.price} required />
                         </span>
                       </label>
                     ))}
@@ -122,11 +122,11 @@ export default async function Products({
                 </div>
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   {plans.map((p) => (
-                    <label key={p.id} className="flex items-center justify-between gap-3 rounded-xl border border-line bg-panel2 p-3">
+                    <label key={p.id} className="flex min-w-0 items-center justify-between gap-3 rounded-xl border border-line bg-panel2 p-3">
                       <span className="min-w-0 truncate text-[13.5px] font-semibold">{p.name}</span>
                       <span className="flex items-center gap-1.5">
                         <span className="text-[12px] text-mute">{s.currency}</span>
-                        <input className="inp h-9 w-24 text-right" name={`plan_${p.id}`} type="number" min={0} step="0.01" defaultValue={p.price} required />
+                        <input className="inp h-9 w-20 text-right sm:w-24" name={`plan_${p.id}`} type="number" min={0} step="0.01" defaultValue={p.price} required />
                       </span>
                     </label>
                   ))}

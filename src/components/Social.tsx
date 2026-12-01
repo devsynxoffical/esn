@@ -55,7 +55,7 @@ export function FollowUs({ links, site, compact = false }: { links: Row[]; site:
               href={l.url}
               target="_blank"
               rel="noopener noreferrer"
-              className="group flex items-center gap-3 rounded-xl border border-line bg-panel2 p-3 transition hover:border-acc/50"
+              className="group flex min-w-0 items-center gap-3 rounded-xl border border-line bg-panel2 p-3 transition hover:border-acc/50"
             >
               <span
                 className="grid h-10 w-10 shrink-0 place-items-center rounded-lg text-white"

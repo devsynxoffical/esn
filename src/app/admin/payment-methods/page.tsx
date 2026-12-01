@@ -90,7 +90,7 @@ export default async function PaymentMethodsAdmin({
       />
       <Flash sp={sp} />
       <div className="grid gap-4 xl:grid-cols-[1.1fr_1fr]">
-        <div className="space-y-4">
+        <div className="min-w-0 space-y-4">
           <Card title={editing ? `Edit: ${editing.name}` : "Add payment method"}>
             <MethodForm key={editing?.id ?? "new"} m={editing} />
           </Card>

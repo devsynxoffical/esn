@@ -70,7 +70,7 @@ export default async function SocialLinksAdmin({
       />
       <Flash sp={sp} />
       <div className="grid gap-4 xl:grid-cols-[1fr_1fr]">
-        <div className="space-y-4">
+        <div className="min-w-0 space-y-4">
           <Card title={editing ? `Edit: ${PLATFORMS[editing.platform]?.name ?? editing.platform}` : "Add a social link"}>
             <LinkForm key={editing?.id ?? "new"} l={editing} />
             <p className="mt-3 text-[12.5px] text-mute">
