@@ -7,6 +7,8 @@ import { Logo, LogoMark } from "@/components/ui";
 import { setupProblem } from "@/lib/bootstrap";
 import SetupNotice from "@/components/SetupNotice";
 import ThemeToggle from "@/components/ThemeToggle";
+import { SocialRow } from "@/components/Social";
+import { activeSocialLinks } from "@/lib/social-links";
 
 const NAV = [
   ["/#products", "Products"],
@@ -20,7 +22,7 @@ export default async function StoreLayout({ children }: { children: React.ReactN
   await connection(); // always render at request time (never touch the DB during build)
   const problem = await setupProblem();
   if (problem) return <SetupNotice message={problem} />;
-  const [u, s] = await Promise.all([currentUser(), getSettings()]);
+  const [u, s, social] = await Promise.all([currentUser(), getSettings(), activeSocialLinks()]);
   const dash = u ? (u.role === "admin" ? "/admin" : "/dashboard") : null;
   const wa = String(s.support_whatsapp).replace(/\D/g, "");
 
@@ -86,6 +88,12 @@ export default async function StoreLayout({ children }: { children: React.ReactN
             <Link href="/register" className="mt-5 inline-flex items-center gap-1.5 text-[14px] font-semibold text-acc hover:underline">
               Start your business <ArrowRight size={15} />
             </Link>
+            {social.length > 0 && (
+              <div className="mt-6">
+                <div className="mb-2.5 text-[12px] font-semibold uppercase tracking-[0.08em] text-fg/90">Follow us</div>
+                <SocialRow links={social} />
+              </div>
+            )}
           </div>
           <div>
             <div className="text-[13px] font-semibold uppercase tracking-[0.08em] text-fg/90">Shop</div>

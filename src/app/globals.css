@@ -411,3 +411,15 @@ html[data-theme="light"] .side-nav .theme-light-only {
 html[data-theme="light"] .side-nav .logo-on-navy {
   display: block !important;
 }
+
+/* social icon buttons take the brand colour on hover (black brands use the text colour) */
+.social-btn:hover {
+  background: var(--brand);
+  border-color: var(--brand);
+}
+.social-btn[style*="#000000"]:hover,
+.social-btn[style*="#FFFC00"]:hover {
+  background: var(--color-fg);
+  border-color: var(--color-fg);
+  color: var(--color-bg);
+}

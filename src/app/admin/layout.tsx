@@ -68,6 +68,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         { href: "/admin/settings", label: "Master Settings", icon: "settings" },
         { href: "/admin/training", label: "Training Center", icon: "training" },
         { href: "/admin/announcements", label: "Announcements", icon: "megaphone" },
+        { href: "/admin/social-links", label: "Social Links", icon: "share" },
         { href: "/admin/admins", label: "Admins & Password", icon: "shield" },
         { href: "/admin/audit", label: "Audit Logs", icon: "log" },
         { href: "/admin/tools", label: "Testing Tools", icon: "chart" },

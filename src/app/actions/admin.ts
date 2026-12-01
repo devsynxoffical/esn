@@ -216,6 +216,56 @@ export async function testEmailAction(fd: FormData) {
   });
 }
 
+// ---------------------------------------------------------------- social links
+export async function saveSocialLinkAction(fd: FormData) {
+  const admin = await requireAdmin();
+  await handle("/admin/social-links", async () => {
+    const { PLATFORMS, normalizeSocialUrl } = await import("@/lib/social");
+    const id = numv(fd, "id");
+    const platform = str(fd, "platform");
+    if (!PLATFORMS[platform]) fail("Choose a platform.");
+    const url = normalizeSocialUrl(platform, str(fd, "url"));
+    if (!url) fail("Enter a valid link (https://…), @handle, or WhatsApp number.");
+    const label = str(fd, "label").slice(0, 120);
+    if (id > 0) {
+      await q("UPDATE social_links SET platform=$1, url=$2, label=$3, active=$4 WHERE id=$5", [platform, url, label, bool(fd, "active"), id]);
+    } else {
+      const next = await one<{ n: number }>("SELECT coalesce(max(sort), 0) + 1 AS n FROM social_links");
+      await q("INSERT INTO social_links (platform, url, label, active, sort) VALUES ($1,$2,$3,$4,$5)", [
+        platform, url, label, bool(fd, "active"), Number(next?.n ?? 1),
+      ]);
+    }
+    await audit(pool(), admin.id, id > 0 ? "social.update" : "social.create", { platform, url });
+    return `${PLATFORMS[platform].name} link saved. It now shows on the website.`;
+  });
+}
+
+export async function deleteSocialLinkAction(fd: FormData) {
+  const admin = await requireAdmin();
+  await handle("/admin/social-links", async () => {
+    const l = await one("SELECT platform, url FROM social_links WHERE id = $1", [numv(fd, "id")]);
+    if (!l) fail("Link not found.");
+    await q("DELETE FROM social_links WHERE id = $1", [numv(fd, "id")]);
+    await audit(pool(), admin.id, "social.delete", { platform: l!.platform, url: l!.url });
+    return "Link deleted.";
+  });
+}
+
+export async function moveSocialLinkAction(fd: FormData) {
+  await requireAdmin();
+  await handle("/admin/social-links", async () => {
+    const rows = await q<{ id: number }>("SELECT id FROM social_links ORDER BY sort, id");
+    const i = rows.findIndex((r) => r.id === numv(fd, "id"));
+    const j = str(fd, "dir") === "up" ? i - 1 : i + 1;
+    if (i < 0 || j < 0 || j >= rows.length) return "Order unchanged.";
+    [rows[i], rows[j]] = [rows[j], rows[i]];
+    await tx(async (c) => {
+      for (let k = 0; k < rows.length; k++) await q("UPDATE social_links SET sort = $2 WHERE id = $1", [rows[k].id, k + 1], c);
+    });
+    return "Order updated.";
+  });
+}
+
 // ---------------------------------------------------------------- payment methods
 export async function savePaymentMethodAction(fd: FormData) {
   const admin = await requireAdmin();

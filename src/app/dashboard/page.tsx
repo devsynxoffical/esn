@@ -18,6 +18,8 @@ import { money, num, TX_LABEL, dOnly } from "@/lib/fmt";
 import { Card, Stat, Flash, Badge, Progress, Table, Empty, Bars, Donut, Row } from "@/components/ui";
 import CopyButton from "@/components/CopyButton";
 import MiniTree from "@/components/MiniTree";
+import { FollowUs } from "@/components/Social";
+import { activeSocialLinks } from "@/lib/social-links";
 
 const EARN = "('direct_pair','pair_bonus','direct_referral','rank_reward','salary','pool_share','vendor_sale')";
 
@@ -56,7 +58,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const weeksStart = new Date();
   weeksStart.setUTCHours(0, 0, 0, 0);
   weeksStart.setUTCDate(weeksStart.getUTCDate() - ((weeksStart.getUTCDay() + 6) % 7) - 7 * 7);
-  const [u, ranks, today, recent, ann, sums, weekly, leaders, nodes, order, directs] = await Promise.all([
+  const [u, ranks, today, recent, ann, sums, weekly, leaders, nodes, order, directs, social] = await Promise.all([
     one(
       `SELECT u.*, p.daily_cap_pairs, p.daily_cap_amount, p.price AS plan_price, p.direct_pair_bonus
        FROM users u JOIN plans p ON p.id = u.plan_id WHERE u.id = $1`,
@@ -96,6 +98,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     subtree(me.id, 4),
     one("SELECT status, tracking_id FROM orders WHERE user_id = $1 AND kind = 'package' ORDER BY id DESC LIMIT 1", [me.id]),
     one<{ n: number }>("SELECT count(*) AS n FROM users WHERE sponsor_id = $1 AND status = 'active'", [me.id]),
+    activeSocialLinks(),
   ]);
   const cap = await effectiveCap(pool(), u!);
   const rp = rankProgress(u!, ranks, s);
@@ -355,6 +358,11 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           </Card>
         </div>
       </div>
+      {social.length > 0 && (
+        <div className="mt-4">
+          <FollowUs links={social} site={s.site_short} />
+        </div>
+      )}
     </>
   );
 }

@@ -35,6 +35,7 @@ import {
   ShieldCheck,
   ScrollText,
   LifeBuoy,
+  Share2,
   Search,
   Bell,
   Menu,
@@ -77,6 +78,7 @@ const ICONS: Record<string, LucideIcon> = {
   shield: ShieldCheck,
   log: ScrollText,
   support: LifeBuoy,
+  share: Share2,
 };
 
 export type NavItem = { href: string; label: string; icon: string; badge?: number };
@@ -89,6 +91,7 @@ export default function Shell({
   userSub,
   search,
   topExtra,
+  sideFooter,
   cta,
   bell,
   logout,
@@ -100,6 +103,7 @@ export default function Shell({
   userSub: string;
   search: { action: string; name: string; placeholder: string };
   topExtra?: React.ReactNode;
+  sideFooter?: React.ReactNode;
   cta?: { href: string; label: string };
   bell?: { href: string; count: number };
   logout: () => Promise<void>;
@@ -150,6 +154,7 @@ export default function Shell({
           </div>
         ))}
       </div>
+      {sideFooter && <div className="border-t border-line px-4 py-3">{sideFooter}</div>}
       <form action={logout} className="border-t border-line p-3">
         <button className="flex h-9 w-full items-center gap-3 rounded-lg px-3 text-[13.5px] font-medium text-mute hover:bg-white/[0.04] hover:text-fg">
           <LogOut size={16} /> Log out

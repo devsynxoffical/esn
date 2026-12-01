@@ -10,6 +10,8 @@ import { money } from "@/lib/fmt";
 import { distributorWhere, managerWhere } from "@/lib/ops";
 import { maybeRunClosings } from "@/lib/closing-lazy";
 import { logoutAction } from "@/app/actions/public";
+import { activeSocialLinks } from "@/lib/social-links";
+import { SocialRow } from "@/components/Social";
 
 export default async function MemberLayout({ children }: { children: React.ReactNode }) {
   await connection(); // always render at request time (never touch the DB during build)
@@ -28,6 +30,7 @@ export default async function MemberLayout({ children }: { children: React.React
     [me.id],
   );
   const active = me.status === "active";
+  const social = await activeSocialLinks();
   const rank = active
     ? await one<{ name: string }>("SELECT name FROM ranks WHERE level <= $1 AND active ORDER BY level DESC LIMIT 1", [me.rank_level])
     : null;
@@ -76,6 +79,7 @@ export default async function MemberLayout({ children }: { children: React.React
       userName={me.name}
       userSub={`${me.code} · ${active ? (rank?.name ?? "Starter") : "Inactive"}`}
       logout={logoutAction}
+      sideFooter={social.length ? <SocialRow links={social} size="sm" /> : undefined}
       search={{ action: "/dashboard/tree", name: "q", placeholder: "Search team members by ID…" }}
       bell={{ href: "/dashboard#announcements", count: (flags?.news ?? 0) + (flags?.rewards ?? 0) + (flags?.support ?? 0) }}
       cta={active ? { href: "/dashboard/team", label: "+ Invite Member" } : { href: "/dashboard/activate", label: "Activate ID" }}

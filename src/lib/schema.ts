@@ -404,6 +404,17 @@ export const SCHEMA: string[] = [
     KEY registration_pending_created_idx (created_at)
   ) ${T}`,
 
+  // Social media links shown in the footer and the member area
+  `CREATE TABLE IF NOT EXISTS social_links (
+    id          INT AUTO_INCREMENT PRIMARY KEY,
+    platform    VARCHAR(30) NOT NULL,
+    url         VARCHAR(500) NOT NULL,
+    label       VARCHAR(120) NOT NULL DEFAULT '',
+    active      BOOLEAN NOT NULL DEFAULT TRUE,
+    sort        INT NOT NULL DEFAULT 0,
+    created_at  ${NOW}
+  ) ${T}`,
+
   // Company payment methods shown to members (with optional QR code to scan and pay)
   `CREATE TABLE IF NOT EXISTS payment_methods (
     id              INT AUTO_INCREMENT PRIMARY KEY,
