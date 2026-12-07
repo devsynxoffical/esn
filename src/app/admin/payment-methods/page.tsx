@@ -21,7 +21,7 @@ function MethodForm({ m }: { m?: Row }) {
       </label>
       <label className="block">
         <span className="lbl">Account title</span>
-        <input className="inp" name="account_title" defaultValue={m?.account_title ?? ""} placeholder="Elite Sales Network" />
+        <input className="inp" name="account_title" defaultValue={m?.account_title ?? ""} placeholder="Elite Sale Network" />
       </label>
       <label className="block">
         <span className="lbl">Account number / mobile / IBAN</span>

@@ -135,7 +135,7 @@ export async function seedDefaults(
       ], c);
     }
     await q(`INSERT INTO announcements (title, body) VALUES ($1,$2)`, [
-      "Welcome to Elite Sales Network",
+      "Welcome to Elite Sale Network",
       "Share your Left and Right referral links to build your team. Withdrawals are processed by the office.",
     ], c);
   }

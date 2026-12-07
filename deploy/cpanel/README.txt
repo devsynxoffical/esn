@@ -1,4 +1,4 @@
-ELITE SALES NETWORK: INSTALL ON CPANEL
+ELITE SALE NETWORK: INSTALL ON CPANEL
 =======================================
 
 Needs: cPanel with "Setup Node.js App", Node.js 20 or newer, MySQL 8+ or MariaDB 10.3+.
@@ -30,7 +30,7 @@ Needs: cPanel with "Setup Node.js App", Node.js 20 or newer, MySQL 8+ or MariaDB
    - Node.js version:          20 or 22 (highest offered)
    - Application mode:         Production
    - Application root:         esn-cpanel
-   - Application URL:          your domain (e.g. elitesalesnetwork.com)
+   - Application URL:          your domain (e.g. elitesalenetwork.com)
    - Application startup file: app.js
    Click Create, then Start / Restart.
    Do NOT click "Run NPM Install". Everything needed is already included.

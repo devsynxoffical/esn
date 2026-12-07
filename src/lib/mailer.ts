@@ -1,39 +1,129 @@
 import "server-only";
 
+import { q } from "./db";
+
 /**
- * Outgoing email. Two ways to send, set in the environment variables:
+ * Outgoing email. Set it up in Admin > Testing Tools > Email settings (saved in the database),
+ * or with environment variables. Admin settings win over environment variables.
  *   1. Resend (recommended on Railway, which blocks SMTP on Hobby plans):
- *        RESEND_API_KEY=re_xxx   EMAIL_FROM="Elite Sales Network <no-reply@yourdomain.com>"
+ *        RESEND_API_KEY=re_xxx   EMAIL_FROM="Elite Sale Network <no-reply@yourdomain.com>"
  *   2. SMTP (cPanel email, Gmail app password, any provider):
  *        SMTP_HOST, SMTP_PORT (465 or 587), SMTP_USER, SMTP_PASSWORD, EMAIL_FROM
  */
 
 export type Mail = { to: string; subject: string; html: string; text: string };
+export type MailerKind = "resend" | "smtp";
+export type MailerConfig = { kind: MailerKind | null; from: string; resendKey: string; source: "admin" | "env" | null };
 
-export function mailerKind(): "resend" | "smtp" | null {
-  if (process.env.RESEND_API_KEY) return "resend";
-  if (process.env.SMTP_HOST && process.env.SMTP_USER) return "smtp";
+/** Sender used when nothing else is set: the domain verified in Resend. */
+export const DEFAULT_FROM = "Elite Sale Network <no-reply@elitesalenetwork.com>";
+
+/** Settings rows that hold email config. Kept out of Master Settings so the key is never shown or logged. */
+export const EMAIL_KEYS = { resendKey: "email_resend_key", from: "email_from" } as const;
+
+async function stored(): Promise<{ resendKey: string; from: string }> {
+  try {
+    const rows = await q<{ key: string; value: string }>(
+      "SELECT `key`, value FROM settings WHERE `key` IN ($1, $2)",
+      [EMAIL_KEYS.resendKey, EMAIL_KEYS.from],
+    );
+    const get = (k: string) => {
+      const v = rows.find((r) => r.key === k)?.value;
+      if (!v) return "";
+      try {
+        return String(JSON.parse(v) ?? "").trim();
+      } catch {
+        return v.trim();
+      }
+    };
+    return { resendKey: get(EMAIL_KEYS.resendKey), from: get(EMAIL_KEYS.from) };
+  } catch {
+    return { resendKey: "", from: "" };
+  }
+}
+
+export async function mailerConfig(): Promise<MailerConfig> {
+  const db = await stored();
+  const env = process.env;
+  const resendKey = db.resendKey || (env.RESEND_API_KEY || "").trim();
+  const smtp = !!(env.SMTP_HOST && env.SMTP_USER);
+  const kind: MailerKind | null = resendKey ? "resend" : smtp ? "smtp" : null;
+  const from = db.from || (env.EMAIL_FROM || "").trim() || (kind === "smtp" ? env.SMTP_USER! : DEFAULT_FROM);
+  const source = db.resendKey ? "admin" : kind ? "env" : null;
+  return { kind, from, resendKey, source };
+}
+
+export async function mailerKind(): Promise<MailerKind | null> {
+  return (await mailerConfig()).kind;
+}
+
+export const mailerConfigured = async () => (await mailerKind()) !== null;
+
+/** Masks an API key for display: re_4EWr••••••9MF */
+export const maskKey = (k: string) => (k.length > 10 ? `${k.slice(0, 7)}••••••${k.slice(-3)}` : "••••••");
+
+/** Turns Resend's JSON error into a short sentence an admin can act on. */
+function resendError(status: number, body: string) {
+  let msg = body;
+  try {
+    msg = JSON.parse(body).message || body;
+  } catch {}
+  if (/api key/i.test(msg)) return `Resend rejected the API key: ${msg}`;
+  if (status === 401 || status === 403) {
+    if (/domain/i.test(msg)) return `Resend refused the sender: ${msg} Use an address on your verified domain in "From".`;
+    return `Resend rejected the API key (${status}): ${msg}`;
+  }
+  return `Resend error ${status}: ${msg}`.slice(0, 300);
+}
+
+/** Domain part of a From value like "Name <a@b.com>" or "a@b.com". */
+export function fromDomain(from: string) {
+  const m = from.match(/@([^\s>]+)\s*>?\s*$/);
+  return m ? m[1].toLowerCase() : "";
+}
+
+/**
+ * Checks a Resend key against Resend and confirms the sender's domain is verified there.
+ * Returns an error sentence, or null when everything is fine.
+ */
+export async function checkResend(key: string, from: string): Promise<string | null> {
+  let r: Response;
+  try {
+    r = await fetch("https://api.resend.com/domains", { headers: { Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(15_000) });
+  } catch {
+    return "Could not reach Resend to check the key. Check the server's internet access and try again.";
+  }
+  const body = await r.text();
+  if (r.status === 401 && /restricted/i.test(body)) return null; // "sending access" key: valid, cannot list domains
+  if (!r.ok) return resendError(r.status, body);
+  let domains: { name: string; status: string; capabilities?: { sending?: string } }[] = [];
+  try {
+    domains = JSON.parse(body).data || [];
+  } catch {}
+  const want = fromDomain(from);
+  const d = domains.find((x) => x.name.toLowerCase() === want);
+  if (!d) {
+    const names = domains.map((x) => x.name).join(", ") || "none";
+    return `The sender domain "${want}" is not in this Resend account (domains there: ${names}). Change the From address.`;
+  }
+  if (d.status !== "verified") return `The domain ${d.name} is "${d.status}" in Resend. Finish the DNS records in Resend, then save again.`;
+  if (d.capabilities?.sending === "disabled") return `Sending is disabled for ${d.name} in Resend.`;
   return null;
 }
 
-export const mailerConfigured = () => mailerKind() !== null;
-
-function from() {
-  return process.env.EMAIL_FROM || process.env.SMTP_USER || "Elite Sales Network <onboarding@resend.dev>";
-}
-
-export async function sendMail(m: Mail): Promise<void> {
-  const kind = mailerKind();
-  if (kind === "resend") {
+export async function sendMail(m: Mail, override?: Partial<MailerConfig>): Promise<void> {
+  const cfg = { ...(await mailerConfig()), ...override };
+  if (cfg.kind === "resend") {
     const r = await fetch("https://api.resend.com/emails", {
       method: "POST",
-      headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ from: from(), to: [m.to], subject: m.subject, html: m.html, text: m.text }),
+      headers: { Authorization: `Bearer ${cfg.resendKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ from: cfg.from, to: [m.to], subject: m.subject, html: m.html, text: m.text }),
+      signal: AbortSignal.timeout(20_000),
     });
-    if (!r.ok) throw new Error(`Resend error ${r.status}: ${(await r.text()).slice(0, 300)}`);
+    if (!r.ok) throw new Error(resendError(r.status, (await r.text()).slice(0, 400)));
     return;
   }
-  if (kind === "smtp") {
+  if (cfg.kind === "smtp") {
     const nodemailer = (await import("nodemailer")).default;
     const port = Number(process.env.SMTP_PORT || 465);
     const t = nodemailer.createTransport({
@@ -43,10 +133,10 @@ export async function sendMail(m: Mail): Promise<void> {
       auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASSWORD },
       connectionTimeout: 15_000,
     });
-    await t.sendMail({ from: from(), to: m.to, subject: m.subject, html: m.html, text: m.text });
+    await t.sendMail({ from: cfg.from, to: m.to, subject: m.subject, html: m.html, text: m.text });
     return;
   }
-  throw new Error("Email is not set up. Add RESEND_API_KEY or SMTP settings.");
+  throw new Error("Email is not set up. Add the Resend API key in Admin > Testing Tools.");
 }
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);

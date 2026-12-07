@@ -16,14 +16,14 @@ export type SettingDef = {
  */
 export const DEFAULTS = {
   // Company / website
-  site_name: "Elite Sales Network",
+  site_name: "Elite Sale Network",
   site_short: "ESN",
   site_tagline: "Original Handsfree & Smart Watches, Delivered Across Pakistan",
-  site_domain: "elitesalesnetwork.com",
+  site_domain: "elitesalenetwork.com",
   currency: "Rs.",
   support_phone: "+92 300 0000000",
   support_whatsapp: "+92 300 0000000",
-  support_email: "support@elitesalesnetwork.com",
+  support_email: "support@elitesalenetwork.com",
   office_address: "Head Office, Pakistan",
   hero_title: "Premium Handsfree & Smart Watches",
   hero_subtitle: "Buy original gadgets at one fair price and start your own sales business with ESN.",
@@ -68,7 +68,7 @@ export const DEFAULTS = {
   password_reset_fee: 50,
   password_reset_valid_days: 7,
   payment_accounts:
-    "JazzCash: 0300 0000000 (Account title: Elite Sales Network)\nEasyPaisa: 0300 0000000 (Account title: Elite Sales Network)\nBank: Your Bank Name, IBAN PK00 XXXX 0000 0000 0000 0000",
+    "JazzCash: 0300 0000000 (Account title: Elite Sale Network)\nEasyPaisa: 0300 0000000 (Account title: Elite Sale Network)\nBank: Your Bank Name, IBAN PK00 XXXX 0000 0000 0000 0000",
   support_hours: "Monday to Saturday, 10 AM to 6 PM",
 };
 
@@ -109,7 +109,7 @@ export const SETTING_DEFS: Record<SettingKey, SettingDef> = {
     label: "Verify email with a 6-digit code before the account is created",
     group: "Registration & Placement",
     type: "bool",
-    help: "Works when email sending is set up (RESEND_API_KEY or SMTP settings). Admin > Testing Tools has a test button.",
+    help: "Works when email sending is set up in Admin > Testing Tools > Email settings (Resend API key). The same page has a test button.",
   },
   unique_email: { label: "One email = one account", group: "Registration & Placement", type: "bool" },
   unique_cnic: { label: "One CNIC = one account", group: "Registration & Placement", type: "bool" },

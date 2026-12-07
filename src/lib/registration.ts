@@ -40,7 +40,7 @@ const isEmail = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e) && e.leng
 
 export async function verificationOn(): Promise<boolean> {
   const s = await getSettings();
-  return !!s.email_verification && mailerConfigured();
+  return !!s.email_verification && (await mailerConfigured());
 }
 
 export function maskEmail(e: string) {

@@ -200,7 +200,7 @@ export async function testEmailAction(fd: FormData) {
     const { sendMail, codeEmail } = await import("@/lib/mailer");
     const { siteUrl } = await import("@/lib/site-url");
     const m = codeEmail({
-      site: "Elite Sales Network",
+      site: (await (await import("@/lib/settings")).getSettings()).site_name,
       name: "Admin",
       code: "123456",
       minutes: 15,
@@ -213,6 +213,39 @@ export async function testEmailAction(fd: FormData) {
       fail(`Sending failed: ${e instanceof Error ? e.message.slice(0, 200) : "unknown error"}`);
     }
     return `Test email sent to ${to}. Check the inbox and spam folder.`;
+  });
+}
+
+export async function saveEmailSettingsAction(fd: FormData) {
+  const admin = await requireAdmin();
+  await handle("/admin/tools", async () => {
+    const { EMAIL_KEYS, mailerConfig, checkResend, DEFAULT_FROM } = await import("@/lib/mailer");
+    const upsert = (k: string, v: string) =>
+      q(
+        `INSERT INTO settings (\`key\`, value, updated_at) VALUES ($1, $2, now())
+         ON DUPLICATE KEY UPDATE value = $2, updated_at = now()`,
+        [k, JSON.stringify(v)],
+      );
+    if (str(fd, "do") === "remove") {
+      await q("DELETE FROM settings WHERE `key` = $1", [EMAIL_KEYS.resendKey]);
+      await audit(pool(), admin.id, "email.settings", { resend_key: "removed" });
+      return "Resend API key removed from the admin settings.";
+    }
+    const key = str(fd, "resend_key").replace(/\s+/g, "");
+    const from = str(fd, "from").replace(/\s+/g, " ").trim();
+    if (key && !/^re_[A-Za-z0-9_-]{10,}$/.test(key)) fail("That does not look like a Resend API key. It starts with re_");
+    if (from && !/^([^<>@]*<)?\s*[^\s@<>]+@[^\s@<>]+\.[^\s@<>]{2,}\s*>?$/.test(from))
+      fail("From must be an email address, e.g. Elite Sale Network <no-reply@elitesalenetwork.com>");
+    const cur = await mailerConfig();
+    const useKey = key || (cur.kind === "resend" ? cur.resendKey : "");
+    const useFrom = from || cur.from || DEFAULT_FROM;
+    if (!useKey) fail("Paste your Resend API key.");
+    const problem = await checkResend(useKey, useFrom);
+    if (problem) fail(problem);
+    if (key) await upsert(EMAIL_KEYS.resendKey, key);
+    if (from) await upsert(EMAIL_KEYS.from, from);
+    await audit(pool(), admin.id, "email.settings", { resend_key: key ? "updated" : "unchanged", from: useFrom });
+    return `Email is active. Codes are sent from ${useFrom}. Send a test below to confirm.`;
   });
 }
 

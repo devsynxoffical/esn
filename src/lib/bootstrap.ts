@@ -51,6 +51,26 @@ async function setup() {
     }
     await seedDefaults(c, { adminPhone, adminPassword, withCompanyRoot: true });
   });
+  await renameBrand();
+}
+
+/**
+ * One-time rename "Elite Sales Network" -> "Elite Sale Network" (and the domain) in data that
+ * was saved before the rename: settings, announcements and payment methods. Runs once.
+ */
+async function renameBrand() {
+  const FLAG = "migration_brand_elite_sale";
+  if (await one("SELECT 1 AS ok FROM settings WHERE `key` = $1", [FLAG])) return;
+  const swap = (col: string) =>
+    `REPLACE(REPLACE(REPLACE(${col}, 'Elite Sales Network', 'Elite Sale Network'), 'ELITE SALES NETWORK', 'ELITE SALE NETWORK'), 'elitesalesnetwork', 'elitesalenetwork')`;
+  await tx(async (c) => {
+    await c.lock("brand-rename");
+    if (await one("SELECT 1 AS ok FROM settings WHERE `key` = $1", [FLAG], c)) return;
+    await q(`UPDATE settings SET value = ${swap("value")} WHERE value LIKE '%lite%ales%etwork%' OR value LIKE '%elitesalesnetwork%'`, [], c);
+    await q(`UPDATE announcements SET title = ${swap("title")}, body = ${swap("body")}`, [], c);
+    await q(`UPDATE payment_methods SET account_title = ${swap("account_title")}, instructions = ${swap("instructions")}`, [], c);
+    await q("INSERT INTO settings (`key`, value, updated_at) VALUES ($1, 'true', now())", [FLAG], c);
+  });
 }
 
 /** Returns a human-readable setup problem, or null when the database is ready. */

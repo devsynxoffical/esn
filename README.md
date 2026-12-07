@@ -1,6 +1,6 @@
-# Elite Sales Network (ESN)
+# Elite Sale Network (ESN)
 
-E-commerce store + binary network platform for **elitesalesnetwork.com**.
+E-commerce store + binary network platform for **elitesalenetwork.com**.
 
 - **Store front**: Handsfree & Watch products, product pages, Buy & Join, distributor products (Cash on Delivery).
 - **Member portal**: E-Pin activation, Left/Right referral links, binary tree, earning & E-Pin wallets, E-Pins, withdrawals
@@ -58,7 +58,7 @@ Login at `/login` with Member ID `ADMIN` (or `ADMIN_PHONE`) and `ADMIN_PASSWORD`
    - `ADMIN_PHONE`, `ADMIN_PASSWORD` (8+ characters): the first admin login
    - `CRON_SECRET`: any long random text
    - `UPLOAD_DIR` = `/data/uploads` and attach a **Volume** mounted at `/data` so uploaded images survive redeploys
-4. **Settings → Networking → Generate Domain** (or add `elitesalesnetwork.com` as a custom domain).
+4. **Settings → Networking → Generate Domain** (or add `elitesalenetwork.com` as a custom domain).
 5. Deploy. Tables, plans, ranks, products, the admin and the company ID are created on the first start.
 6. Midnight closing: add a cron (e.g. cron-job.org, daily 00:00 Asia/Karachi) calling
    `https://your-domain/api/cron/closing` with header `Authorization: Bearer <CRON_SECRET>`. Missed days also close
@@ -68,15 +68,18 @@ Build and start commands come from `railway.json` (`npm run build`, `npm start`)
 
 ### Email codes at sign-up
 
-New members get a 6-digit code by email; the account is created only after they enter it. Add one of these and
-restart (until then members register without a code):
+New members get a 6-digit code by email; the account is created only after they enter it. Until email is set up,
+members register without a code.
 
-- **Resend** (works on Railway Hobby, which blocks SMTP): create a free account at resend.com, verify your domain,
-  then add `RESEND_API_KEY` and `EMAIL_FROM` = `Elite Sales Network <no-reply@yourdomain.com>`.
+- **Resend, from the admin panel (easiest):** Admin → Testing Tools → Email settings. Paste the Resend API key and
+  the From address (default `Elite Sale Network <no-reply@elitesalenetwork.com>`), then click **Save & check**. The key
+  is checked with Resend (valid key, sender domain verified) before it is saved, and it is never shown again. No restart
+  needed. A key saved here takes priority over environment variables.
+- **Resend, with environment variables:** `RESEND_API_KEY` and `EMAIL_FROM`, then restart.
 - **SMTP** (cPanel mailbox, Gmail app password, etc.): `SMTP_HOST`, `SMTP_PORT` (465 or 587), `SMTP_USER`,
   `SMTP_PASSWORD`, `EMAIL_FROM`.
 
-The email shows the site logo from `/brand/email-logo.png`; set `APP_URL` (e.g. `https://elitesalesnetwork.com`) to fix the address used for it.
+The email shows the site logo from `/brand/email-logo.png`; set `APP_URL` (e.g. `https://elitesalenetwork.com`) to fix the address used for it.
 
 Check it in Admin → Testing Tools → Send test. Turn the code step on or off in Master Settings → Registration.
 
@@ -109,9 +112,9 @@ admin are created automatically on the first visit. Full steps, the midnight cro
 3. `npm ci && npm run db:setup && npm run build`
 4. Run with a process manager: `pm2 start "node .next/standalone/server.js" --name esn` (copy `.next/static` and
    `public` into `.next/standalone` first, or use `npm run package:cpanel` and run `node dist/esn-cpanel/app.js`).
-5. Nginx reverse proxy `elitesalesnetwork.com` → `127.0.0.1:3000` (set `client_max_body_size 50m;`), then
-   `certbot --nginx -d elitesalesnetwork.com -d www.elitesalesnetwork.com` for SSL.
-6. **Midnight closing cron**: call `GET https://elitesalesnetwork.com/api/cron/closing` with header
+5. Nginx reverse proxy `elitesalenetwork.com` → `127.0.0.1:3000` (set `client_max_body_size 50m;`), then
+   `certbot --nginx -d elitesalenetwork.com -d www.elitesalenetwork.com` for SSL.
+6. **Midnight closing cron**: call `GET https://elitesalenetwork.com/api/cron/closing` with header
    `Authorization: Bearer <CRON_SECRET>` daily at 00:00 Pakistan time, or `npm run closing`.
    As a backup, any missed day is closed automatically the next time an admin or member opens their dashboard.
 7. Daily database backup, e.g. `0 3 * * * mysqldump esn | gzip > /backups/esn-$(date +\%F).sql.gz` and copy off-site.

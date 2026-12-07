@@ -4,8 +4,8 @@ import { q } from "@/lib/db";
 import { DEMO_PASSWORD, DEMO_EMAIL_DOMAIN } from "@/lib/demo";
 import { money } from "@/lib/fmt";
 import { Card, PageHead, Flash, Table, Badge, Empty } from "@/components/ui";
-import { generateDemoAction, resetDataAction, testEmailAction } from "@/app/actions/admin";
-import { mailerKind } from "@/lib/mailer";
+import { generateDemoAction, resetDataAction, testEmailAction, saveEmailSettingsAction } from "@/app/actions/admin";
+import { mailerConfig, maskKey, DEFAULT_FROM } from "@/lib/mailer";
 import { getSettings } from "@/lib/settings";
 
 export const maxDuration = 300;
@@ -14,7 +14,7 @@ export default async function Tools({ searchParams }: { searchParams: Promise<{ 
   const sp = await searchParams;
   const admin = await requireAdmin();
   const s = await getSettings();
-  const kind = mailerKind();
+  const mc = await mailerConfig();
   const demo = await q(
     `SELECT u.code, u.name, u.phone, u.status, u.left_count, u.right_count, u.earning_balance
      FROM users u WHERE u.email LIKE $1 ORDER BY u.total_earned DESC, u.id LIMIT 12`,
@@ -25,29 +25,67 @@ export default async function Tools({ searchParams }: { searchParams: Promise<{ 
       <PageHead title="Testing Tools" sub="Fill the system with realistic demo data to test every screen, then reset before going live." />
       <Flash sp={sp} />
       <Card title="Email (registration codes)" className="mb-4">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="text-[13.5px]">
-            <div className="flex items-center gap-2">
-              Sending:{" "}
-              {kind ? <Badge tone="ok">{kind === "resend" ? "Resend API" : "SMTP"}</Badge> : <Badge tone="bad">not set up</Badge>}
-              · Email code at sign-up:{" "}
-              {s.email_verification && kind ? <Badge tone="ok">on</Badge> : <Badge tone="warn">off</Badge>}
-            </div>
-            <p className="mt-2 max-w-2xl text-mute">
-              {kind
-                ? "New members get a 6-digit code by email and the account is created only after they enter it. Turn it off in Master Settings > Registration."
-                : "Add RESEND_API_KEY and EMAIL_FROM (or SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD, EMAIL_FROM) to the environment variables and restart. Until then members register without an email code."}
-            </p>
+        <div className="text-[13.5px]">
+          <div className="flex flex-wrap items-center gap-2">
+            Sending:{" "}
+            {mc.kind ? <Badge tone="ok">{mc.kind === "resend" ? "Resend API" : "SMTP"}</Badge> : <Badge tone="bad">not set up</Badge>}
+            · Email code at sign-up:{" "}
+            {s.email_verification && mc.kind ? <Badge tone="ok">on</Badge> : <Badge tone="warn">off</Badge>}
+            {mc.kind && (
+              <span className="text-mute">
+                · From <b className="text-fg">{mc.from}</b>
+              </span>
+            )}
           </div>
-          {kind && (
-            <form action={testEmailAction} className="flex flex-wrap items-end gap-2">
-              <label className="block w-64">
-                <span className="lbl">Send a test email to</span>
-                <input className="inp" name="to" type="email" required defaultValue={admin.email ?? ""} placeholder="you@example.com" />
-              </label>
-              <button className="btn btn-ghost">Send test</button>
-            </form>
-          )}
+          <p className="mt-2 max-w-2xl text-mute">
+            {mc.kind
+              ? "New members get a 6-digit code by email and the account is created only after they enter it. Turn it off in Master Settings > Registration."
+              : "Paste your Resend API key below and save. Until then members register without an email code."}
+          </p>
+        </div>
+        <div className="mt-4 grid gap-4 lg:grid-cols-2">
+          <form action={saveEmailSettingsAction} className="grid gap-3 rounded-xl border border-line p-4">
+            <div className="font-semibold">Email settings (Resend)</div>
+            <label className="block min-w-0">
+              <span className="lbl">Resend API key</span>
+              <input
+                className="inp font-mono"
+                name="resend_key"
+                type="password"
+                autoComplete="off"
+                placeholder={mc.kind === "resend" ? `Saved: ${maskKey(mc.resendKey)} (leave empty to keep)` : "re_..."}
+              />
+            </label>
+            <label className="block min-w-0">
+              <span className="lbl">From (must use your verified domain)</span>
+              <input className="inp" name="from" defaultValue={mc.from} placeholder={DEFAULT_FROM} />
+            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              <button className="btn btn-acc">Save &amp; check</button>
+              {mc.source === "admin" && (
+                <button name="do" value="remove" className="btn btn-ghost" formNoValidate>
+                  Remove key
+                </button>
+              )}
+            </div>
+            <p className="text-[12.5px] text-mute">
+              The key is checked with Resend before saving and is never shown again.{" "}
+              {mc.source === "env" && "Right now the key comes from the server environment variables; a key saved here takes priority."}
+            </p>
+          </form>
+          <form action={testEmailAction} className="grid content-start gap-3 rounded-xl border border-line p-4">
+            <div className="font-semibold">Send a test email</div>
+            <label className="block min-w-0">
+              <span className="lbl">Send to</span>
+              <input className="inp" name="to" type="email" required defaultValue={admin.email ?? ""} placeholder="you@example.com" />
+            </label>
+            <div>
+              <button className="btn btn-ghost" disabled={!mc.kind}>
+                Send test
+              </button>
+            </div>
+            <p className="text-[12.5px] text-mute">Check the inbox and the spam folder. The email looks exactly like a sign-up code email.</p>
+          </form>
         </div>
       </Card>
       <div className="grid gap-4 lg:grid-cols-2">

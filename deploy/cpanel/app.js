@@ -1,5 +1,5 @@
 /**
- * cPanel "Setup Node.js App" startup file for Elite Sales Network.
+ * cPanel "Setup Node.js App" startup file for Elite Sale Network.
  *
  * Application startup file: app.js
  * Node.js version: 20 or newer

@@ -4,8 +4,8 @@ import "./globals.css";
 import { THEME_SCRIPT } from "@/lib/theme";
 
 export const metadata: Metadata = {
-  title: { default: "Elite Sales Network", template: "%s · ESN" },
-  description: "Original Handsfree & Smart Watches with a sales business opportunity by Elite Sales Network.",
+  title: { default: "Elite Sale Network", template: "%s · ESN" },
+  description: "Original Handsfree & Smart Watches with a sales business opportunity by Elite Sale Network.",
 };
 
 export const viewport: Viewport = {
