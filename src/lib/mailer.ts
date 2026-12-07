@@ -59,7 +59,7 @@ export async function mailerKind(): Promise<MailerKind | null> {
 
 export const mailerConfigured = async () => (await mailerKind()) !== null;
 
-/** Masks an API key for display: re_4EWr••••••9MF */
+/** Masks an API key for display, e.g. re_AbCd••••••xyz */
 export const maskKey = (k: string) => (k.length > 10 ? `${k.slice(0, 7)}••••••${k.slice(-3)}` : "••••••");
 
 /** Turns Resend's JSON error into a short sentence an admin can act on. */
