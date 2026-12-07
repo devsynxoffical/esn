@@ -118,7 +118,7 @@ export default async function Products({
               </div>
               <div>
                 <div className="mb-2 text-[13px] text-mute">
-                  Joining package price: what a member pays at the office for an E-Pin (activation, invoices, E-Pin wallet).
+                  Joining package price: what a member pays for an E-Pin (activation, invoices, E-Pin wallet).
                 </div>
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   {plans.map((p) => (

@@ -41,11 +41,11 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
             </div>
             <h1 className="mt-5 text-[22px] font-bold">Activate your ID {me.code}</h1>
             <p className="mt-2 text-[14px] text-mute">
-              Pay {m(me.plan_price)} at the office to receive your 16-digit E-Pin. Your product is dispatched and your business
-              dashboard unlocks instantly.
+              Pay {m(me.plan_price)} online and upload the payment screenshot. Once approved, your 16-digit E-Pin is emailed to
+              you. Enter it and your product is dispatched and your business dashboard unlocks instantly.
             </p>
             <Link href="/dashboard/activate" className="btn btn-acc btn-lg mt-6">
-              Enter E-Pin & Activate
+              Pay & Activate
             </Link>
           </div>
         </Card>

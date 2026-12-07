@@ -1,4 +1,5 @@
 import { tx } from "@/lib/db";
+import { notifyNewRanks } from "@/lib/notify";
 import { runDueClosings } from "@/lib/engine";
 import { ensureReady } from "@/lib/bootstrap";
 
@@ -12,6 +13,7 @@ async function run(req: Request) {
   if (!secret || auth !== `Bearer ${secret}`) return Response.json({ error: "unauthorized" }, { status: 401 });
   await ensureReady();
   const results = await runDueClosings(tx);
+  await notifyNewRanks();
   return Response.json({ ok: true, closed: results });
 }
 

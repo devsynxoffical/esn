@@ -5,8 +5,9 @@ import { getSettings } from "./settings";
 import { hashPassword } from "./password";
 import { nextMemberCode, getRoot, audit } from "./engine";
 import { normPhone, normCnic, isPhone } from "./validate";
-import { mailerConfigured, sendMail, codeEmail } from "./mailer";
+import { mailerConfigured, codeEmail } from "./mailer";
 import { siteUrl } from "./site-url";
+import { notify, sendLogged } from "./notify";
 
 /**
  * Sign-up flow:
@@ -115,7 +116,7 @@ async function checkUnique(d: { phone: string; email: string | null; cnic: strin
 
 /** Creates the member account (inactive until the E-Pin). */
 export async function createMember(d: Signup, emailVerified: boolean): Promise<{ id: number; code: string }> {
-  return tx(async (c) => {
+  const u = await tx(async (c) => {
     const code = await nextMemberCode(c);
     const id = await insert(
       `INSERT INTO users (code, name, phone, email, cnic, city, address, password_hash, sponsor_id, preferred_leg, plan_id, product_id,
@@ -130,6 +131,14 @@ export async function createMember(d: Signup, emailVerified: boolean): Promise<{
     await audit(c, id, "member.register", { code, sponsorId: d.sponsorId, leg: d.leg, emailVerified });
     return { id, code };
   });
+  await welcome(u.id, d.planId);
+  return u;
+}
+
+/** Welcome email with the new ID and the package price to pay. */
+export async function welcome(userId: number, planId: number | null) {
+  const p = planId ? await one("SELECT name, price FROM plans WHERE id = $1", [planId]) : null;
+  await notify("welcome", userId, { plan: p?.name ?? "", price: p ? Number(p.price) : null });
 }
 
 async function emailCode(email: string, name: string, code: string) {
@@ -143,7 +152,7 @@ async function emailCode(email: string, name: string, code: string) {
     baseUrl: await siteUrl(),
   });
   try {
-    await sendMail({ ...m, to: email });
+    await sendLogged("signup_code", email, m);
   } catch (e) {
     console.error("email send failed", e);
     fail("We could not send the email right now. Check the address or try again in a minute.");

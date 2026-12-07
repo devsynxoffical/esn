@@ -89,7 +89,7 @@ export default async function MemberDetail({
       </div>
 
       {u.status === "inactive" && (
-        <Card title="Activate this ID (cash received at office)" className="mt-4">
+        <Card title="Activate this ID (payment received)" className="mt-4">
           <form action={activateMemberAdminAction} className="grid items-end gap-3 sm:grid-cols-4">
             <input type="hidden" name="code" value={u.code} />
             <label className="block">

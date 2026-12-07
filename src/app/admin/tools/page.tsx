@@ -2,7 +2,7 @@ import Link from "next/link";
 import { requireAdmin } from "@/lib/auth";
 import { q } from "@/lib/db";
 import { DEMO_PASSWORD, DEMO_EMAIL_DOMAIN } from "@/lib/demo";
-import { money } from "@/lib/fmt";
+import { money, dt } from "@/lib/fmt";
 import { Card, PageHead, Flash, Table, Badge, Empty } from "@/components/ui";
 import { generateDemoAction, resetDataAction, testEmailAction, saveEmailSettingsAction } from "@/app/actions/admin";
 import { mailerConfig, maskKey, DEFAULT_FROM } from "@/lib/mailer";
@@ -15,6 +15,7 @@ export default async function Tools({ searchParams }: { searchParams: Promise<{ 
   const admin = await requireAdmin();
   const s = await getSettings();
   const mc = await mailerConfig();
+  const mails = await q("SELECT * FROM email_log ORDER BY id DESC LIMIT 15");
   const demo = await q(
     `SELECT u.code, u.name, u.phone, u.status, u.left_count, u.right_count, u.earning_balance
      FROM users u WHERE u.email LIKE $1 ORDER BY u.total_earned DESC, u.id LIMIT 12`,
@@ -24,7 +25,7 @@ export default async function Tools({ searchParams }: { searchParams: Promise<{ 
     <>
       <PageHead title="Testing Tools" sub="Fill the system with realistic demo data to test every screen, then reset before going live." />
       <Flash sp={sp} />
-      <Card title="Email (registration codes)" className="mb-4">
+      <Card title="Email" className="mb-4">
         <div className="text-[13.5px]">
           <div className="flex flex-wrap items-center gap-2">
             Sending:{" "}
@@ -39,7 +40,7 @@ export default async function Tools({ searchParams }: { searchParams: Promise<{ 
           </div>
           <p className="mt-2 max-w-2xl text-mute">
             {mc.kind
-              ? "New members get a 6-digit code by email and the account is created only after they enter it. Turn it off in Master Settings > Registration."
+              ? "Members get emails for sign-up codes, welcome, payment approval with the E-Pin, activation, withdrawals, password resets, support replies, orders and ranks. Choose which ones in Master Settings > Email Notifications."
               : "Paste your Resend API key below and save. Until then members register without an email code."}
           </p>
         </div>
@@ -86,6 +87,38 @@ export default async function Tools({ searchParams }: { searchParams: Promise<{ 
             </div>
             <p className="text-[12.5px] text-mute">Check the inbox and the spam folder. The email looks exactly like a sign-up code email.</p>
           </form>
+        </div>
+        <div className="mt-4">
+          <div className="mb-2 font-semibold">Recent emails</div>
+          {mails.length ? (
+            <Table>
+              <thead>
+                <tr>
+                  <th>When</th>
+                  <th>To</th>
+                  <th>Type</th>
+                  <th>Subject</th>
+                  <th>Result</th>
+                </tr>
+              </thead>
+              <tbody>
+                {mails.map((m) => (
+                  <tr key={m.id}>
+                    <td className="whitespace-nowrap text-xs text-mute">{dt(m.created_at)}</td>
+                    <td className="text-xs">{m.to_email}</td>
+                    <td className="text-xs">{m.kind.replace(/_/g, " ")}</td>
+                    <td className="text-xs">{m.subject}</td>
+                    <td>
+                      <Badge tone={m.status === "sent" ? "ok" : "bad"}>{m.status}</Badge>
+                      {m.error && <div className="max-w-xs text-xs text-bad">{m.error}</div>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+          ) : (
+            <Empty>No emails sent yet.</Empty>
+          )}
         </div>
       </Card>
       <div className="grid gap-4 lg:grid-cols-2">

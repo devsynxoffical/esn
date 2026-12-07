@@ -7,6 +7,7 @@ import { activate, audit, credit, nextMemberCode, runDueClosings } from "@/lib/e
 import { SETTING_DEFS, DEFAULTS, saveSetting, type SettingKey } from "@/lib/settings";
 import {
   generatePins,
+  formatPin,
   transferPin,
   processWithdrawal,
   settleStoreOrder,
@@ -15,6 +16,9 @@ import {
 import { hashPassword, verifyPassword } from "@/lib/password";
 import { saveUpload } from "@/lib/upload";
 import { normPhone, normCnic, isPhone } from "@/lib/validate";
+import { notify, notifyNewRanks } from "@/lib/notify";
+import { welcome } from "@/lib/registration";
+import { approveEpinRequest, rejectEpinRequest } from "@/lib/epin-requests";
 
 const back = (fd: FormData, def: string) => {
   const b = str(fd, "_back");
@@ -448,6 +452,8 @@ export async function createMemberAction(fd: FormData) {
       if (password.length < 8) fail("Password must be at least 8 characters.");
       if (!isCompany && (await one("SELECT 1 FROM users WHERE phone = $1", [phone]))) fail("Mobile number already registered.");
       if (cnic && (await one("SELECT 1 FROM users WHERE cnic = $1", [cnic]))) fail("CNIC already registered.");
+      const email = str(fd, "email").toLowerCase();
+      if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) fail("Enter a valid email address or leave it empty.");
       const plan = await one("SELECT id FROM plans WHERE id = $1", [numv(fd, "plan_id")]);
       if (!plan) fail("Choose a plan.");
       const leg = str(fd, "leg") === "R" ? "R" : "L";
@@ -457,15 +463,17 @@ export async function createMemberAction(fd: FormData) {
       const parentCode = str(fd, "parent").toUpperCase();
       const activation = str(fd, "activation"); // none | cash | company
 
+      let newId = 0;
+      const done: { act: { planName: string; invoiceNumber: string | null } | null } = { act: null };
       code = await tx(async (c) => {
         const newCode = await nextMemberCode(c);
         const u = { id: 0 };
         u.id = await insert(
-          `INSERT INTO users (code, name, phone, cnic, city, address, password_hash, sponsor_id, preferred_leg, plan_id, product_id, is_company)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+          `INSERT INTO users (code, name, phone, cnic, city, address, password_hash, sponsor_id, preferred_leg, plan_id, product_id, is_company, email)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
           [
             newCode, name, phone || `company-${newCode}`, cnic || null, str(fd, "city") || null, str(fd, "address") || null,
-            hashPassword(password), sponsor?.id ?? null, leg, plan!.id, numv(fd, "product_id") || null, isCompany,
+            hashPassword(password), sponsor?.id ?? null, leg, plan!.id, numv(fd, "product_id") || null, isCompany, email || null,
           ],
           c,
         );
@@ -477,11 +485,17 @@ export async function createMemberAction(fd: FormData) {
             if (!p) fail("Placement parent ID not found.");
             placement = { parentId: p!.id, position: leg };
           }
-          await activate(c, { userId: u!.id, method: activation === "company" ? "company" : "admin", actorId: admin.id, placement });
+          done.act = await activate(c, { userId: u!.id, method: activation === "company" ? "company" : "admin", actorId: admin.id, placement });
         }
+        newId = u.id;
         await audit(c, admin.id, "member.create", { code: newCode, activation, isCompany });
         return newCode;
       });
+      if (!isCompany) {
+        await welcome(newId, plan!.id);
+        if (done.act) await notify("activated", newId, { plan: done.act.planName, invoice: done.act.invoiceNumber });
+      }
+      await notifyNewRanks();
       return `Member ${code} created${activation !== "none" ? " and activated" : ""}.`;
     },
     () => `/admin/members/${code}`,
@@ -502,6 +516,8 @@ export async function activateMemberAdminAction(fd: FormData) {
         ? activate(c, { userId: u!.id, method: "epin", epinCode: str(fd, "pin"), actorId: admin.id })
         : activate(c, { userId: u!.id, method: "admin", actorId: admin.id }),
     );
+    await notify("activated", u!.id, { plan: r.planName, invoice: r.invoiceNumber });
+    await notifyNewRanks();
     return `${r.code} activated. Invoice ${r.invoiceNumber}.`;
   });
 }
@@ -639,8 +655,18 @@ export async function withdrawalAction(fd: FormData) {
   const admin = await requireAdmin();
   await handle(back(fd, "/admin/withdrawals"), async () => {
     const act = str(fd, "do") === "paid" ? "paid" : "rejected";
-    await tx((c) => processWithdrawal(c, numv(fd, "id"), act, str(fd, "note"), admin.id));
+    const id = numv(fd, "id");
+    await tx((c) => processWithdrawal(c, id, act, str(fd, "note"), admin.id));
+    await withdrawalMail(id);
     return act === "paid" ? "Marked as paid." : "Rejected and refunded to member.";
+  });
+}
+
+async function withdrawalMail(id: number) {
+  const w = await one("SELECT * FROM withdrawals WHERE id = $1", [id]);
+  if (!w || (w.status !== "paid" && w.status !== "rejected")) return;
+  await notify(w.status === "paid" ? "withdrawal_paid" : "withdrawal_rejected", w.user_id, {
+    id, amount: Number(w.amount), net: Number(w.net), method: w.method, account: w.account_number, note: w.admin_note || "",
   });
 }
 
@@ -649,8 +675,28 @@ export async function bulkPayAction(fd: FormData) {
   await handle("/admin/withdrawals", async () => {
     const ids = fd.getAll("ids").map((x) => Number(x)).filter((x) => x > 0);
     if (!ids.length) fail("Select withdrawals first.");
-    for (const id of ids) await tx((c) => processWithdrawal(c, id, "paid", "Bulk paid", admin.id));
+    for (const id of ids) {
+      await tx((c) => processWithdrawal(c, id, "paid", "Bulk paid", admin.id));
+      await withdrawalMail(id);
+    }
     return `${ids.length} withdrawal(s) marked as paid.`;
+  });
+}
+
+// ---------------------------------------------------------------- online E-Pin payments
+export async function paymentRequestAction(fd: FormData) {
+  const admin = await requireAdmin();
+  await handle(back(fd, "/admin/payments"), async () => {
+    const id = numv(fd, "id");
+    if (str(fd, "do") === "approve") {
+      const r = await tx((c) => approveEpinRequest(c, id, admin.id, str(fd, "note")));
+      await notify("payment_approved", r.userId, { number: r.number, pin: formatPin(r.pin), plan: r.plan, amount: r.amount });
+      const u = await one("SELECT code, email FROM users WHERE id = $1", [r.userId]);
+      return `${r.number} approved. E-Pin created for ${u?.code}${u?.email ? ` and emailed to ${u.email}` : " (no email on file: the member sees it on the Activate page)"}.`;
+    }
+    const r = await tx((c) => rejectEpinRequest(c, id, admin.id, str(fd, "reason")));
+    await notify("payment_rejected", r.userId, { number: r.number, reason: str(fd, "reason"), ref: r.ref });
+    return `${r.number} rejected. The member was told the reason.`;
   });
 }
 
@@ -661,6 +707,7 @@ export async function orderUpdateAction(fd: FormData) {
     const id = numv(fd, "id");
     const status = str(fd, "status");
     if (!["pending", "dispatched", "delivered", "cancelled"].includes(status)) fail("Invalid status.");
+    const before = await one("SELECT status FROM orders WHERE id = $1", [id]);
     await tx(async (c) => {
       await q(`UPDATE orders SET status=$2, courier=$3, tracking_id=$4, updated_at=now() WHERE id=$1`, [
         id,
@@ -671,6 +718,11 @@ export async function orderUpdateAction(fd: FormData) {
       if (status === "delivered") await settleStoreOrder(c, id);
       await audit(c, admin.id, "order.update", { id, status });
     });
+    const o = await one("SELECT * FROM orders WHERE id = $1", [id]);
+    if (o?.user_id && before?.status !== status && (status === "dispatched" || status === "delivered"))
+      await notify(status === "dispatched" ? "order_dispatched" : "order_delivered", o.user_id, {
+        id, product: o.product_name, courier: o.courier || "", tracking: o.tracking_id || "",
+      });
     return `Order #${id} updated.`;
   });
 }
@@ -680,6 +732,7 @@ export async function runClosingAction() {
   const admin = await requireAdmin();
   await handle("/admin/closings", async () => {
     const r = await runDueClosings(tx, admin.id);
+    await notifyNewRanks();
     if (!r.length) return "Nothing to close. Today's pairs will close automatically at midnight.";
     return `Closed ${r.length} day(s): ${r.map((x) => `${x.day} (${x.pairsPaid} paid / ${x.pairsFlushed} flushed)`).join(", ")}.`;
   });

@@ -429,7 +429,43 @@ export const SCHEMA: string[] = [
     created_at      ${NOW}
   ) ${T}`,
 
-  `INSERT IGNORE INTO counters (name, value) VALUES ('member_code', 10000), ('invoice', 0), ('ticket', 0)`,
+  // Online payments for an E-Pin: the member uploads proof, the admin approves and the E-Pin is emailed.
+  `CREATE TABLE IF NOT EXISTS epin_requests (
+    id              INT AUTO_INCREMENT PRIMARY KEY,
+    number          VARCHAR(20) NOT NULL UNIQUE,
+    user_id         INT NOT NULL,
+    plan_id         INT NOT NULL,
+    amount          ${MONEY} NOT NULL DEFAULT 0,
+    payment_method  VARCHAR(100) NOT NULL DEFAULT '',
+    payment_ref     VARCHAR(100) NOT NULL DEFAULT '',
+    payment_proof   VARCHAR(1000) NULL,
+    note            VARCHAR(500) NULL,
+    status          VARCHAR(12) NOT NULL DEFAULT 'pending',
+    epin_id         INT NULL,
+    admin_note      VARCHAR(500) NULL,
+    handled_by      INT NULL,
+    handled_at      DATETIME NULL,
+    created_at      ${NOW},
+    KEY epin_requests_user_idx (user_id, status),
+    KEY epin_requests_status_idx (status, id),
+    KEY epin_requests_ref_idx (payment_ref)
+  ) ${T}`,
+
+  // Every email the site tried to send (for the admin to check delivery problems)
+  `CREATE TABLE IF NOT EXISTS email_log (
+    id          BIGINT AUTO_INCREMENT PRIMARY KEY,
+    user_id     INT NULL,
+    to_email    VARCHAR(191) NOT NULL,
+    kind        VARCHAR(40) NOT NULL,
+    subject     VARCHAR(255) NOT NULL,
+    status      VARCHAR(10) NOT NULL,
+    error       VARCHAR(500) NULL,
+    created_at  ${NOW},
+    KEY email_log_created_idx (created_at)
+  ) ${T}`,
+
+  `INSERT IGNORE INTO counters (name, value) VALUES ('member_code', 10000), ('invoice', 0), ('ticket', 0), ('payreq', 0)`,
+  `INSERT IGNORE INTO counters (name, value) SELECT 'rank_mail', COALESCE(MAX(id), 0) FROM rank_achievements`,
 ];
 
 /** Columns added after the first release: [table, column, definition]. Added on start when missing. */

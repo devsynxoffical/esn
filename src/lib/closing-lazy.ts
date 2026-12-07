@@ -1,6 +1,7 @@
 import "server-only";
 import { one, tx } from "./db";
 import { getSettings } from "./settings";
+import { notifyNewRanks } from "./notify";
 import { runDueClosings, dayIn, addDays } from "./engine";
 
 let lastCheck = 0;
@@ -20,7 +21,10 @@ export async function maybeRunClosings() {
            OR NOT EXISTS (SELECT 1 FROM closings WHERE day = $2)) AS due`,
       [today, addDays(today, -1)],
     );
-    if (due && Number(due.due)) await runDueClosings(tx);
+    if (due && Number(due.due)) {
+      await runDueClosings(tx);
+      await notifyNewRanks();
+    }
   } catch (e) {
     console.error("auto-closing failed", e);
   }

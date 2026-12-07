@@ -70,6 +70,17 @@ export const DEFAULTS = {
   payment_accounts:
     "JazzCash: 0300 0000000 (Account title: Elite Sale Network)\nEasyPaisa: 0300 0000000 (Account title: Elite Sale Network)\nBank: Your Bank Name, IBAN PK00 XXXX 0000 0000 0000 0000",
   support_hours: "Monday to Saturday, 10 AM to 6 PM",
+
+  // Emails to members (sent only when email is set up and the member has an email address)
+  email_welcome: true,
+  email_payment: true,
+  email_activation: true,
+  email_withdrawal: true,
+  email_password_reset: true,
+  email_support_reply: true,
+  email_order: true,
+  email_rank: true,
+  admin_alert_email: "",
 };
 
 export type Settings = typeof DEFAULTS;
@@ -208,6 +219,26 @@ export const SETTING_DEFS: Record<SettingKey, SettingDef> = {
     type: "textarea",
   },
   support_hours: { label: "Support hours (shown on support pages)", group: "Support & Password Reset", type: "text" },
+
+  email_welcome: { label: "Welcome email when an account is created", group: "Email Notifications", type: "bool" },
+  email_payment: {
+    label: "Payment emails: proof received, approved (with the E-Pin), rejected",
+    group: "Email Notifications",
+    type: "bool",
+    help: "The E-Pin is also shown on the member's Activate page after approval.",
+  },
+  email_activation: { label: "ID activated email", group: "Email Notifications", type: "bool" },
+  email_withdrawal: { label: "Withdrawal emails: requested, paid, rejected", group: "Email Notifications", type: "bool" },
+  email_password_reset: { label: "Password reset emails: request received, approved, rejected", group: "Email Notifications", type: "bool" },
+  email_support_reply: { label: "Email the member when the office replies to a ticket", group: "Email Notifications", type: "bool" },
+  email_order: { label: "Order dispatched / delivered emails (with tracking)", group: "Email Notifications", type: "bool" },
+  email_rank: { label: "New rank achieved email", group: "Email Notifications", type: "bool" },
+  admin_alert_email: {
+    label: "Admin alert email (new payment proof, withdrawal request, support ticket)",
+    group: "Email Notifications",
+    type: "text",
+    help: "Leave empty for no admin alerts. Separate several addresses with commas.",
+  },
 };
 
 export async function getSettings(db?: Db): Promise<Settings> {

@@ -261,7 +261,9 @@ export async function canSeeFile(user: Row | null, url: string): Promise<boolean
        SELECT 1 FROM support_messages m WHERE m.ticket_id = t.id AND m.attachment_url = $2)) LIMIT 1`,
     [user.id, url],
   );
-  return !!r;
+  if (r) return true;
+  const p = await one("SELECT 1 AS ok FROM epin_requests WHERE user_id = $1 AND payment_proof = $2 LIMIT 1", [user.id, url]);
+  return !!p;
 }
 
 /** True when an approved reset was not used in time. */

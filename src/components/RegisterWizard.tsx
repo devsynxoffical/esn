@@ -227,8 +227,8 @@ export default function RegisterWizard({
           </label>
           <p className="rounded-lg bg-bg/50 px-3 py-2.5 text-[12.5px] text-mute">
             {requireEmail
-              ? "Next, enter the 6-digit code we email you. Then pay at the office for your 16-digit E-Pin and activate your ID."
-              : "After signing up, pay at the office to get your 16-digit E-Pin. Enter it in your dashboard to activate your ID."}
+              ? "Next, enter the 6-digit code we email you. Then pay online, upload the screenshot, and your 16-digit E-Pin is emailed to you once approved."
+              : "After signing up, pay online and upload the screenshot. Once approved, your 16-digit E-Pin is emailed to you. Enter it in your dashboard to activate your ID."}
           </p>
         </div>
 

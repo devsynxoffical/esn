@@ -18,6 +18,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const s = await getSettings();
   const c = await one(`SELECT
      (SELECT count(*) FROM withdrawals WHERE status = 'pending') AS wd,
+     (SELECT count(*) FROM epin_requests WHERE status = 'pending') AS pay,
      (SELECT count(*) FROM orders WHERE status = 'pending') AS orders,
      (SELECT count(*) FROM products WHERE status = 'pending' AND active) AS vendor,
      (SELECT count(*) FROM rank_achievements WHERE status = 'gift_pending') AS gifts,
@@ -45,6 +46,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     {
       title: "Finance",
       items: [
+        { href: "/admin/payments", label: "Payment Approvals", icon: "activate", badge: c?.pay },
         { href: "/admin/withdrawals", label: "Payout Requests", icon: "withdraw", badge: c?.wd },
         { href: "/admin/epins", label: "E-Pins & Funds", icon: "epin" },
         { href: "/admin/payment-methods", label: "Payment Methods", icon: "card" },
@@ -75,7 +77,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       ],
     },
   ];
-  const alerts = (c?.wd ?? 0) + (c?.orders ?? 0) + (c?.vendor ?? 0) + (c?.gifts ?? 0) + (c?.support ?? 0);
+  const alerts = (c?.pay ?? 0) + (c?.wd ?? 0) + (c?.orders ?? 0) + (c?.vendor ?? 0) + (c?.gifts ?? 0) + (c?.support ?? 0);
 
   return (
     <Shell
@@ -85,7 +87,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       userSub="Full access"
       logout={logoutAction}
       search={{ action: "/admin/members", name: "q", placeholder: "Search members, IDs, mobile, CNIC…" }}
-      bell={{ href: "/admin/withdrawals", count: alerts }}
+      bell={{ href: c?.pay ? "/admin/payments" : "/admin/withdrawals", count: alerts }}
       cta={{ href: "/admin/epins", label: "+ Create E-Pin" }}
       topExtra={
         <Link href="/" className="btn btn-ghost hidden md:inline-flex">

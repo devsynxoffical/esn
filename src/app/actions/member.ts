@@ -15,6 +15,9 @@ import {
 } from "@/lib/ops";
 import { hashPassword, verifyPassword } from "@/lib/password";
 import { saveUpload } from "@/lib/upload";
+import { notify, notifyNewRanks, alertAdmin } from "@/lib/notify";
+import { createEpinRequest } from "@/lib/epin-requests";
+import { money } from "@/lib/fmt";
 
 export async function activateSelfAction(fd: FormData) {
   const me = await requireMember();
@@ -23,10 +26,34 @@ export async function activateSelfAction(fd: FormData) {
     async () => {
       if (me.status === "active") fail("Your ID is already active.");
       const r = await tx((c) => activate(c, { userId: me.id, method: "epin", epinCode: str(fd, "pin"), actorId: me.id }));
+      await notify("activated", me.id, { plan: r.planName, invoice: r.invoiceNumber });
+      await notifyNewRanks();
       return `Congratulations! ${r.code} is now ACTIVE. Invoice ${r.invoiceNumber} generated and your product order is placed.`;
     },
     "/dashboard",
   );
+}
+
+/** Member sends the online payment proof for their E-Pin. The admin approves it and the E-Pin is emailed. */
+export async function submitPaymentAction(fd: FormData) {
+  const me = await requireMember();
+  await handle("/dashboard/activate", async () => {
+    if (me.status === "active") fail("Your ID is already active.");
+    const proof = await saveUpload(fd.get("proof"), ["image", "pdf"], { private: true });
+    const r = await tx((c) =>
+      createEpinRequest(c, me.id, { method: str(fd, "method"), ref: str(fd, "ref"), proof, note: str(fd, "note") }),
+    );
+    await notify("payment_received", me.id, { number: r.number, amount: r.amount, method: r.method, ref: r.ref });
+    const s = await getSettings();
+    await alertAdmin(
+      `New payment ${r.number}: ${money(r.amount, s.currency)}`,
+      [["Member", `${me.name} (${me.code})`], ["Paid by", r.method], ["Transaction ID", r.ref]],
+      "/admin/payments",
+    );
+    return me.email
+      ? `Payment ${r.number} sent for checking. Your E-Pin will be emailed to ${me.email} as soon as it is approved.`
+      : `Payment ${r.number} sent for checking. Your E-Pin will appear on this page as soon as it is approved.`;
+  });
 }
 
 export async function activateMemberAction(fd: FormData) {
@@ -42,6 +69,8 @@ export async function activateMemberAction(fd: FormData) {
         ? activate(c, { userId: target!.id, method: "wallet", payerId: me.id, actorId: me.id })
         : activate(c, { userId: target!.id, method: "epin", epinCode: str(fd, "pin"), actorId: me.id }),
     );
+    await notify("activated", target!.id, { plan: r.planName, invoice: r.invoiceNumber });
+    await notifyNewRanks();
     return `${r.code} activated (${r.planName}). Invoice ${r.invoiceNumber}.`;
   });
 }
@@ -84,6 +113,12 @@ export async function withdrawAction(fd: FormData) {
         bank: str(fd, "bank"),
       }),
     );
+    const method = str(fd, "method");
+    await notify("withdrawal_requested", me.id, {
+      id: r.id, amount: numv(fd, "amount"), fee: r.fee, net: r.net, method, account: str(fd, "account").replace(/\s+/g, "").toUpperCase(),
+    });
+    const s = await getSettings();
+    await alertAdmin(`New withdrawal #${r.id}: ${money(r.net, s.currency)}`, [["Member", me.code], ["Amount", money(numv(fd, "amount"), s.currency)], ["Method", method]], "/admin/withdrawals");
     return `Withdrawal #${r.id} requested. Fee ${r.fee}, you will receive ${r.net}.`;
   });
 }

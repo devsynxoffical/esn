@@ -81,6 +81,12 @@ members register without a code.
 
 The email shows the site logo from `/brand/email-logo.png`; set `APP_URL` (e.g. `https://elitesalenetwork.com`) to fix the address used for it.
 
+Once email works, members also get: welcome (with their ID), payment received / approved (with the E-Pin) / rejected,
+ID activated, withdrawal requested / paid / rejected, password reset received / approved / rejected, support replies,
+order dispatched / delivered and new rank. Each type can be switched off in **Master Settings → Email Notifications**,
+where you can also enter an admin address for alerts about new payments, withdrawals and tickets. The last emails and
+any errors are listed under Admin → Testing Tools.
+
 Check it in Admin → Testing Tools → Send test. Turn the code step on or off in Master Settings → Registration.
 
 ## Deploy on cPanel (Setup Node.js App)
@@ -121,8 +127,10 @@ admin are created automatically on the first visit. Full steps, the midnight cro
 
 ## How money flows
 
-1. Member registers (inactive) → pays at office → admin gives a 16-digit **E-Pin** (Admin → E-Pins) or activates the
-   ID with cash (Admin → Members) or transfers **funds** to an E-Pin wallet.
+1. Member registers (inactive) → pays online (bank / mobile wallet, Admin → Payment Methods) and uploads the screenshot
+   and transaction ID on **Activate** → admin checks it in **Admin → Payment Approvals** and approves → a 16-digit
+   **E-Pin** is created for the member and emailed to them (also shown on their Activate page) → member enters it.
+   Admins can still create E-Pins (Admin → E-Pins), activate an ID directly (Admin → Members) or transfer **funds**.
 2. Activation places the member in the tree (spillover), creates the **invoice** and the **dispatch order**, and runs
    the commission engine for every upline.
 3. Direct pair is paid instantly; indirect pairs collect during the day and are paid at the midnight closing up to the

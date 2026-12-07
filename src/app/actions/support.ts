@@ -7,6 +7,8 @@ import { handle, str } from "@/lib/action";
 import { saveUpload } from "@/lib/upload";
 import { normPhone, isPhone } from "@/lib/validate";
 import { audit } from "@/lib/engine";
+import { notify, alertAdmin } from "@/lib/notify";
+import { dt } from "@/lib/fmt";
 import {
   createResetRequest,
   createTicket,
@@ -45,6 +47,9 @@ export async function submitResetAction(fd: FormData) {
           ip,
         }),
       );
+      const t = await one("SELECT user_id, member_code FROM support_tickets WHERE number = $1", [r.number]);
+      if (t?.user_id) await notify("reset_received", t.user_id, { number: r.number, code: t.member_code });
+      await alertAdmin(`Password reset request ${r.number}`, [["Member", str(fd, "member")], ["Name", name], ["Mobile", phone]], `/admin/support/${r.number}`);
       dest = `${statusUrl(r.number, r.code)}&new=1`;
       return `Request ${r.number} sent. Save your ticket number and tracking code.`;
     },
@@ -95,6 +100,7 @@ export async function memberCreateTicketAction(fd: FormData) {
       const number = await tx((c) =>
         createTicket(c, me, { category: str(fd, "category"), subject: str(fd, "subject"), body: str(fd, "body"), attachment: file }),
       );
+      await alertAdmin(`New support ticket ${number}`, [["Member", `${me.name} (${me.code})`], ["Subject", str(fd, "subject")]], `/admin/support/${number}`);
       dest = `/dashboard/support/${number}`;
       return `Ticket ${number} created. We will reply here.`;
     },
@@ -134,10 +140,15 @@ export async function adminReplyAction(fd: FormData) {
   const admin = await requireAdmin();
   const number = str(fd, "number");
   await handle(`/admin/support/${number}`, async () => {
-    const t = await one("SELECT id FROM support_tickets WHERE number = $1", [number]);
+    const t = await one("SELECT id, kind, subject, user_id FROM support_tickets WHERE number = $1", [number]);
     if (!t) return redirect("/admin/support?err=Ticket+not+found.");
     const file = await saveUpload(fd.get("file"), ["image", "pdf"], { private: true });
     await tx((c) => addMessage(c, t.id, "admin", admin.id, str(fd, "body"), file));
+    if (t.user_id)
+      await notify("support_reply", t.user_id, {
+        number, subject: t.subject, body: str(fd, "body"),
+        href: t.kind === "general" ? `/dashboard/support/${encodeURIComponent(number)}` : `/support/status?t=${encodeURIComponent(number)}`,
+      });
     return "Reply sent.";
   });
 }
@@ -149,6 +160,8 @@ export async function adminApproveResetAction(fd: FormData) {
     const t = await one("SELECT id FROM support_tickets WHERE number = $1", [number]);
     if (!t) return redirect("/admin/support?err=Ticket+not+found.");
     await tx((c) => approveReset(c, t.id, admin.id, str(fd, "note")));
+    const a = await one("SELECT user_id, reset_expires FROM support_tickets WHERE id = $1", [t.id]);
+    if (a?.user_id) await notify("reset_approved", a.user_id, { number, until: a.reset_expires ? dt(a.reset_expires) : "" });
     return "Payment approved. The member can now set a new password from the status page.";
   });
 }
@@ -160,6 +173,8 @@ export async function adminRejectResetAction(fd: FormData) {
     const t = await one("SELECT id FROM support_tickets WHERE number = $1", [number]);
     if (!t) return redirect("/admin/support?err=Ticket+not+found.");
     await tx((c) => rejectReset(c, t.id, admin.id, str(fd, "reason")));
+    const a = await one("SELECT user_id FROM support_tickets WHERE id = $1", [t.id]);
+    if (a?.user_id) await notify("reset_rejected", a.user_id, { number, reason: str(fd, "reason") });
     return "Request rejected. The member sees your reason.";
   });
 }

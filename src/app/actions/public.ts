@@ -23,7 +23,7 @@ export async function registerAction(fd: FormData) {
       }
       const u = await createMember(data, false);
       await createSession(u.id);
-      return `Welcome! Your ID is ${u.code}. Pay at the office and enter your E-Pin to activate.`;
+      return `Welcome! Your ID is ${u.code}. Pay online on this page to get your E-Pin.`;
     },
     () => dest,
   );
@@ -36,7 +36,7 @@ export async function verifySignupAction(fd: FormData) {
     async () => {
       const u = await verifySignup(token, str(fd, "code"));
       await createSession(u.id);
-      return `Email verified. Welcome! Your ID is ${u.code}. Pay at the office and enter your E-Pin to activate.`;
+      return `Email verified. Welcome! Your ID is ${u.code}. Pay online on this page to get your E-Pin.`;
     },
     "/dashboard/activate",
   );

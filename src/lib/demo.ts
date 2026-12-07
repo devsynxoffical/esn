@@ -172,7 +172,7 @@ export async function resetMemberData(actorId: number) {
     await c.lock("tree");
     for (const t of [
       "transactions", "pairs", "closings", "company_ledger", "withdrawals", "rank_achievements", "invoices", "orders",
-      "activations", "epins", "manager_runs", "login_attempts",
+      "activations", "epins", "epin_requests", "manager_runs", "login_attempts",
     ]) {
       await c.query(`DELETE FROM ${t}`);
     }

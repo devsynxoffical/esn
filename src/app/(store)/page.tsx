@@ -63,7 +63,7 @@ function BrowserFrame({ src, alt, url }: { src: string; alt: string; url: string
 
 const FAQ = [
   ["What do I get for the package price?", "One original product (wireless handsfree or smart watch), a lifetime business ID with Left & Right referral links, your live team tree, two wallets and the training academy."],
-  ["How do I activate my account?", "Register online, pay at the office and receive a 16-digit E-Pin. Enter it in your dashboard and your ID goes live instantly, with your product order and receipt created automatically."],
+  ["How do I activate my account?", "Register online, pay by bank or mobile wallet and upload the payment screenshot. Once approved, your 16-digit E-Pin is emailed to you. Enter it in your dashboard and your ID goes live instantly, with your product order and receipt created automatically."],
   ["How are commissions calculated?", "Your first pair (1 Left + 1 Right from your own links) pays the first-pair bonus. After that every 1:1 match anywhere in your team pays the team pair bonus, up to the daily limit."],
   ["When and how do I get paid?", "Pair income reaches your earning wallet at the midnight closing. Withdraw to JazzCash, EasyPaisa or a bank account from your dashboard."],
   ["How long does delivery take?", "Products ship by tracked courier across Pakistan, usually within 2 to 5 working days. Track the status in your dashboard."],
@@ -208,7 +208,7 @@ export default async function Home() {
             {(
               [
                 [BadgeCheck, "Register", "Create your account and pick a Watch or Handsfree."],
-                [Ticket, "Get your E-Pin", "Pay at the office and receive your 16-digit E-Pin."],
+                [Ticket, "Get your E-Pin", "Pay online and get your 16-digit E-Pin by email once approved."],
                 [Truck, "Activate", "Your ID goes live and your product ships with tracking."],
                 [Network, "Share & earn", "Share your Left & Right links. Every pair pays you."],
               ] as const

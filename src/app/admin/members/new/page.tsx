@@ -35,6 +35,10 @@ export default async function NewMember({ searchParams }: { searchParams: Promis
               <input className="inp" name="phone" inputMode="tel" />
             </label>
             <label className="block">
+              <span className="lbl">Email (optional, for account emails)</span>
+              <input className="inp" name="email" type="email" />
+            </label>
+            <label className="block">
               <span className="lbl">CNIC (optional)</span>
               <input className="inp" name="cnic" />
             </label>
